@@ -9,7 +9,7 @@ $python = Join-Path $repo ".venv\Scripts\python.exe"
 if (-not (Test-Path $pythonw)) { throw "가상환경이 없어요: $pythonw" }
 
 $envName = & $python -c "import sys; sys.path.insert(0, r'$repo'); from aios.config import load_settings; print(load_settings()['env'])"
-if ($envName.Trim() -ne "prod") { throw "개발 폴더(env=dev)에서는 등록하지 않아요. env를 "prod"로 둔 폴더에서 실행하세요." }
+if ($envName.Trim() -ne "prod") { throw "개발 폴더(env=dev)에서는 등록하지 않아요. env를 'prod'로 둔 폴더에서 실행하세요." }
 
 $action = New-ScheduledTaskAction -Execute $pythonw -Argument "scripts\web.py" -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME

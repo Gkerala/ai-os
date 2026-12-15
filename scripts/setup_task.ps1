@@ -13,7 +13,7 @@ $pythonw = Join-Path $repo ".venv\Scripts\pythonw.exe"
 if (-not (Test-Path $python)) { throw "가상환경이 없어요: $python" }
 
 $envName = & $python -c "import sys; sys.path.insert(0, r'$repo'); from aios.config import load_settings; print(load_settings()['env'])"
-if ($envName.Trim() -ne "prod") { throw "개발 폴더(env=dev)에서는 등록하지 않아요. env를 "prod"로 둔 폴더에서 실행하세요." }
+if ($envName.Trim() -ne "prod") { throw "개발 폴더(env=dev)에서는 등록하지 않아요. env를 'prod'로 둔 폴더에서 실행하세요." }
 
 $at = & $python -c "import sys; sys.path.insert(0, r'$repo'); from aios.config import load_settings; print(load_settings()['brief_time'])"
 if ($LASTEXITCODE -ne 0) { throw "config/settings.json 을 읽지 못했어요" }
