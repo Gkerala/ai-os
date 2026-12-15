@@ -261,3 +261,16 @@ def test_web_delivery_prefills_found_piece(tmp_path):
         assert diet.find_food(conn, "합성 찐빵")["piece_g"] == 45
     finally:
         conn.close()
+
+
+def test_cli_result_wrapped_and_plain(tmp_path, monkeypatch):
+    import subprocess
+    from aios import claude
+    monkeypatch.setattr(claude, "log_usage", lambda *a, **k: None)  # 실제 로그에 쓰지 않게
+    cp = lambda out, code=0: subprocess.CompletedProcess([], code, out, "")
+    assert diet._cli_result(cp(json.dumps({"type": "result", "result": ANS})), "t") == ANS          # 감싼 JSON
+    assert diet._cli_result(cp("```json\n" + ANS + "\n```\n"), "t").startswith("```json")         # 답 글자만
+    assert diet.parse_lookup(diet._cli_result(cp(ANS), "t"), "찐빵")["name"] == "합성 찐빵"        # 답 JSON 그대로
+    for bad in (cp(""), cp(ANS, 1), cp(json.dumps({"type": "result", "result": "x", "is_error": True}))):
+        with pytest.raises(diet.LookupFailed):
+            diet._cli_result(bad, "t")

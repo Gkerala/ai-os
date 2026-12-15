@@ -947,7 +947,7 @@ class LookupFailed(RuntimeError):
 
 def run_claude_search(name: str, timeout: int = 240, instruction: str = DELIVERY_INSTRUCTION, tag: str = "diet_delivery") -> str:
     """claude -p에 음식 이름만 보낸다. 웹 검색 도구만 허용, 빈 임시 폴더에서 실행, 세션 기록 남기지 않음."""
-    from .claude import claude_bin, log_usage
+    from .claude import claude_bin
     exe = claude_bin()
     if not exe:
         raise LookupFailed("claude 실행 파일을 찾지 못했어요")
@@ -962,15 +962,30 @@ def run_claude_search(name: str, timeout: int = 240, instruction: str = DELIVERY
                                timeout=timeout, env=env, cwd=cwd, creationflags=NO_WINDOW)
         except (OSError, subprocess.TimeoutExpired) as e:
             raise LookupFailed(f"검색 실행 실패: {type(e).__name__}") from e
+    return _cli_result(r, tag)
+
+
+def _cli_result(r: subprocess.CompletedProcess, tag: str) -> str:
+    """claude -p --output-format json 결과 → 답 텍스트. CLI가 감싼 JSON({"type":"result","result":...}) 대신
+    답 글자만 내보내는 때도 있어서(2026-12-15 확인), 그때는 출력 그대로를 답으로 쓴다(claude.run과 같은 방식)."""
+    from .claude import log_usage
     try:
         data = json.loads(r.stdout)
     except json.JSONDecodeError:
-        raise LookupFailed(f"검색 응답이 없어요 (exit {r.returncode})") from None
-    ok = r.returncode == 0 and not data.get("is_error")
-    log_usage(tag, data, ok)  # 토큰·비용만(음식 이름 없음)
+        data = None
+    wrapped = isinstance(data, dict) and ("result" in data or data.get("type") == "result")
+    if wrapped:
+        ok = r.returncode == 0 and not data.get("is_error")
+        log_usage(tag, data, ok)  # 토큰·비용만(음식 이름 없음)
+        text = str(data.get("result") or "")
+    else:
+        ok = r.returncode == 0
+        text = (r.stdout or "").strip()
     if not ok:
         raise LookupFailed("검색이 실패했어요 (사용량 한도일 수 있어요)")
-    return str(data.get("result") or "")
+    if not text:
+        raise LookupFailed(f"검색 응답이 없어요 (exit {r.returncode})")
+    return text
 
 
 def parse_lookup(text: str, asked: str) -> dict:
