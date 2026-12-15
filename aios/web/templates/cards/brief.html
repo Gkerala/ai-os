@@ -1,0 +1,48 @@
+{# 개요: 오늘 브리핑 영역 (brief 모듈) #}
+{% macro mail(m) -%}
+  {% set sp = m.label == "spam_suspect" %}{# 스팸·의심: 링크·주소 가림 (F36) #}
+  <div>{% if m.id %}<a href="/mail/{{ m.account|urlencode }}/{{ m.id|urlencode }}" style="color:inherit"{% if m.subject_orig %} title="원래 제목: {{ m.subject_orig|defang if sp else m.subject_orig }}"{% endif %}>{% endif %}{{ (m.subject|defang if sp else m.subject) or "(제목 없음)" }}{% if m.id %}</a>{% endif %}{% if m.due %} <span class="tag warn">{{ m.due }}까지</span>{% endif %}</div>
+  <div class="meta">{{ m.sender|defang if sp else m.sender }} · {{ m.received_at[:10] }} · <span class="tag">{{ m.account }}</span>{% if m.reason %} · {{ m.reason|defang if sp else m.reason }}{% endif %}</div>
+{%- endmacro %}
+{% macro done_btn(m, label) -%}
+  <form method="post" action="/mail/replied" style="margin-top:4px"><input type="hidden" name="account" value="{{ m.account }}"><input type="hidden" name="id" value="{{ m.id }}">
+    <input type="hidden" name="back" value="{{ request.url.path if request.url.path in ('/', '/brief') else '/' }}">
+    <button type="submit" style="margin:0;padding:1px 9px;font-size:12px" title="Gmail은 그대로, ai-os에서만 처리 표시">{{ label }}</button></form>
+{%- endmacro %}
+{% set b = card.data.b %}
+{% if not b %}
+  <section>아직 브리핑이 없어요. <code>.venv\Scripts\python scripts/run_brief.py</code> 를 실행하세요.</section>
+{% else %}
+  {% set home = request.url.path == "/" %}{# '오늘' 화면에서는 메일·일정이 '지금' 큐에 있어서 여기선 뺀다 #}
+  <div class="brief-h"><h2>오늘 브리핑 <small>{{ b.date }} · {{ b.generated_at[11:16] }} 생성{% if b.live %} · 메일 칸·건수는 지금 기준{% endif %}</small>{% if home %}<a class="more" href="/brief">브리핑 화면</a>{% endif %}</h2></div>
+  {% for role, st in (b.status.accounts or {}).items() if st != "ok" %}
+    <div class="banner">[{{ role }}] {{ STATUS_KO.get(st, st) }} — {{ (b.status.account_errors or {}).get(role, "") }}</div>
+  {% endfor %}
+  {% if b.status.classify in ("failed", "limited") %}
+    <div class="banner">메일 분류 {{ "한도 도달" if b.status.classify == "limited" else "실패" }} — 분류 못 한 메일 {{ b.unclassified|length }}건은 아래 목록으로만 보여요. 다음 실행 때 다시 분류합니다.</div>
+  {% endif %}
+  <div class="grid brief-grid">
+    <section class="wide" id="top3"><h2>오늘 할 일 3개</h2>
+      {% if b.top3 %}<ol class="top3">{% for t in b.top3 %}<li>{{ t.title }} <span class="meta">— {{ t.why }}</span></li>{% endfor %}</ol>
+      {% else %}<p class="meta">없음</p>{% endif %}
+    </section>
+    {% if not home %}<section id="reply"><h2><a href="/mail?label=reply_needed">답장 필요 메일</a> <span class="big">{{ b.reply_needed|length }}</span></h2>
+      <ul>{% for m in b.reply_needed %}<li>{{ mail(m) }}{{ done_btn(m, "답장함") }}</li>{% else %}<li class="meta">없음</li>{% endfor %}</ul>
+      {% if b.action_needed %}<h2 style="margin-top:14px"><a href="/mail?label=action_needed">확인 필요 메일</a> <span class="big">{{ b.action_needed|length }}</span></h2>
+      <ul>{% for m in b.action_needed %}<li>{{ mail(m) }}{{ done_btn(m, "확인함") }}</li>{% endfor %}</ul>{% endif %}
+    </section>
+    <section id="events"><h2><a href="/calendar">오늘 일정</a></h2>
+      <ul>{% for e in b.events.today %}<li>{{ "종일" if e.all_day else e.start_at[11:16] }} {{ e.title }} <span class="tag">{{ e.account }}</span>{% if e.location %} <span class="meta">{{ e.location }}</span>{% endif %}</li>{% else %}<li class="meta">없음</li>{% endfor %}</ul>
+      {% if b.events.tomorrow %}<div class="xw"><h2 style="margin-top:14px">내일 <span class="big">{{ b.events.tomorrow|length }}</span></h2><ul>{% for e in b.events.tomorrow %}<li>{{ "종일" if e.all_day else e.start_at[11:16] }} {{ e.title }} <span class="tag">{{ e.account }}</span></li>{% endfor %}</ul></div><details class="nw"><summary>내일 {{ b.events.tomorrow|length }}건</summary><ul>{% for e in b.events.tomorrow %}<li>{{ "종일" if e.all_day else e.start_at[11:16] }} {{ e.title }}</li>{% endfor %}</ul></details>{% endif %}
+    </section>{% endif %}
+    <section class="wide" id="projects"><h2>프로젝트 현황<a class="more" href="/projects">프로젝트 화면</a></h2>
+      <ul>{% for p in b.projects %}<li><b>{{ p.name }}</b> <span class="tag">{{ p.stage or "?" }}</span><div class="meta">다음: {{ p.next_step or "?" }}</div></li>{% else %}<li class="meta">없음</li>{% endfor %}</ul>
+    </section>
+    <section class="wide" id="others"><h2>나머지 메일<a class="more" href="/mail?label=read_only">메일 화면</a></h2>
+      {% if b.unclassified %}<details open><summary>분류 못 한 메일 {{ b.unclassified|length }}건</summary><ul>{% for m in b.unclassified %}<li>{{ mail(m) }}</li>{% endfor %}</ul></details>{% endif %}
+      <details><summary>최근 읽기만·광고·자동 알림·스팸 의심 {{ b.others|length }}건 (분류가 틀렸을 수 있으니 가끔 훑어보기)</summary>
+        <ul>{% for m in b.others %}<li><span class="tag">{{ LABEL_KO[m.label] }}</span> {{ mail(m) }}</li>{% endfor %}</ul>
+      </details>
+    </section>
+  </div>
+{% endif %}

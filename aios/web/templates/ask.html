@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}물어보기 — ai-os{% endblock %}
+{% block crumb %}기록 › <b>물어보기</b>{% endblock %}
+{% block body %}
+<section class="wide readable">
+  <h2>기록에 물어보기</h2>
+  <form method="get" action="/ask">
+    <input type="text" name="q" value="{{ q }}" placeholder="예: 그 프로젝트는 왜 중단했지?" autofocus>
+    <button type="submit">찾기</button>
+  </form>
+</section>
+{% if error %}<div class="banner" style="margin-top:14px">{{ error }}</div>{% endif %}
+{% if result %}
+<section class="wide readable" style="margin-top:14px" id="answer">
+  <h2>답</h2>
+  <div class="answer">{{ result.answer }}</div>
+  {% if result.sources %}
+  <h2 style="margin-top:14px">출처</h2>
+  <ul>{% for s in result.sources %}<li>[{{ loop.index }}] <a href="/record/{{ s.id }}">{{ s.title }}</a> <span class="tag">{{ KIND_KO[s.kind] }}</span> <span class="meta">{{ s.date }}</span></li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

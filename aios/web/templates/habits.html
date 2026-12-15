@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}습관 — ai-os{% endblock %}
+{% block crumb %}생활 › <b>습관</b>{% endblock %}
+{% macro dayboxes(days, h=none) -%}
+  <fieldset class="days"><legend class="meta">하는 요일 (안 고르면 매일)</legend>{% for i in range(7) %}
+    <label><input type="checkbox" name="days" value="{{ i }}"{% if days and days[i] == '1' and days != '1111111' and not (h and h.every) %} checked{% endif %}>{{ DAY_KO[i] }}</label>{% endfor %}</fieldset>
+  <fieldset class="days every"><legend class="meta">또는 며칠마다 (넣으면 요일 대신 이 간격으로)</legend>
+    <label><input type="number" name="every" min="2" max="60" step="1" value="{{ h.every if h and h.every }}" placeholder="예: 2" aria-label="며칠마다">일마다</label>
+    <label>시작일 <input type="date" name="start_on" value="{{ h.start_on if h and h.start_on }}" aria-label="며칠마다 시작일"></label>
+    <span class="meta">시작일을 비우면 오늘부터</span></fieldset>
+{%- endmacro %}
+{% macro kindfields(h) -%}
+  <label>종류 <select name="kind">
+    <option value="check"{% if not h or h.kind == 'check' %} selected{% endif %}>체크형 (했다/안 했다)</option>
+    <option value="count"{% if h and h.kind == 'count' %} selected{% endif %}>수치형 (목표값 이상)</option></select></label>
+  <label>목표값 <input type="number" name="target" step="any" min="0" value="{{ '%g'|format(h.target) if h and h.target is not none }}" placeholder="예: 2"></label>
+  <label>단위 <input type="text" name="unit" value="{{ h.unit if h and h.unit }}" placeholder="예: L, 분" maxlength="10"></label>
+{%- endmacro %}
+{% block body %}
+<div class="head"><div><div class="eyebrow">HABITS</div><h1>습관</h1></div>
+  <span class="meta">{{ today }} · 매일·정한 요일마다 하는 일. 한 번 하고 끝나는 일은 <a href="/tasks">할 일</a>에</span></div>
+{% if error %}<div class="banner">{{ error }}</div>{% endif %}
+
+{% if rows %}<div class="hgrid">{% for h in rows %}{% set s = h.stats %}
+  <section id="habit-{{ h.id }}" class="habit{{ ' off' if not h.due_today }}">
+    <h2><span class="ht">{{ h.title }}</span>
+      <span class="tag">{{ '수치 ' ~ ('%g'|format(h.target)) ~ (h.unit or '') if h.kind == 'count' else '체크' }}</span><span class="tag">{{ h.days_label }}</span></h2>
+    <div class="today-row">
+      {% if not h.due_today %}<span class="meta">오늘은 쉬는 날{% if h.next_due %} · 다음 {{ h.next_due[5:].replace('-', '/') }}{% endif %}</span>
+      {% elif h.source != 'manual' %}<span class="meta">식단에서 자동: 오늘 {{ '%g'|format(h.today_value or 0) }} / {{ '%g'|format(h.target) }}{{ h.unit or '' }} · <a href="/diet">식단에서 체크</a></span>
+      {% elif h.kind == 'check' %}{% set ok = h.today_value and h.today_value >= 1 %}
+        <form method="post" action="/habits/{{ h.id }}/log"><input type="hidden" name="back" value="/habits">
+          <button type="submit" class="big-chk{{ ' ok' if ok }}" aria-pressed="{{ 'true' if ok else 'false' }}">{{ '✓ 했어요' if ok else '오늘 체크' }}</button></form>
+      {% else %}
+        <form method="post" action="/habits/{{ h.id }}/log" class="num"><input type="hidden" name="back" value="/habits">
+          <input type="number" name="value" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(h.today_value) if h.today_value is not none }}" placeholder="0" aria-label="{{ h.title }} 오늘 값">
+          <span class="meta">/ {{ '%g'|format(h.target) }}{{ h.unit or '' }}</span><button type="submit">저장</button></form>
+        {% set pct = [100, (100 * (h.today_value or 0) / h.target)|round|int]|min %}
+        <span class="bar" title="{{ pct }}%"><i style="width:{{ pct }}%;background:{{ 'var(--green)' if pct >= 100 else 'var(--accent)' }}"></i></span>
+      {% endif %}
+    </div>
+    <div class="kpis"><div><small>연속</small><b>{{ s.streak }}</b>일</div>
+      <div><small>7일</small><b>{{ s.r7.pct if s.r7.pct is not none else '–' }}</b>{% if s.r7.pct is not none %}%{% endif %} <span class="meta">{{ s.r7.hit }}/{{ s.r7.due }}</span></div>
+      <div><small>30일</small><b>{{ s.r30.pct if s.r30.pct is not none else '–' }}</b>{% if s.r30.pct is not none %}%{% endif %} <span class="meta">{{ s.r30.hit }}/{{ s.r30.due }}</span></div></div>
+    {% if h.supps %}<ul class="hsupp xw" aria-label="{{ h.title }}에 묶인 영양제">{% for sp in h.supps %}
+      <li><span class="sn">{{ sp.name }}<span class="meta"> {{ '%g'|format(sp.per_dose) }}{{ sp.unit }}</span></span>
+        <span class="sc st-{{ sp.state }}">{% if sp.remaining is none %}남은 수 모름{% elif sp.state == 'empty' %}다 떨어짐{% else %}{{ '%g'|format(sp.remaining) }}{{ sp.unit }} · 약 {{ sp.days }}일분{% endif %}</span>
+        {% if sp.timing %}<span class="sw">{{ sp.timing }}</span>{% endif %}</li>{% endfor %}
+      <li class="more"><a href="/supplements#habit-{{ h.id }}">영양제에서 남은 수 고치기</a></li></ul>{% endif %}
+    {% if h.food %}<p class="hfood"><span class="fn">먹는 것: {{ h.food.name }} {{ '%g'|format(h.food.grams) }}{{ (h.unit or '').lower() if (h.unit or '').lower() in VALUE_UNITS else ' g·ml' }}{% if h.kind == 'count' and (h.unit or '').lower() in VALUE_UNITS %} 기준 (기록한 양만큼 셈){% else %} (체크한 날){% endif %}</span>
+      <span class="fa">{% for k in ALL_KEYS if k in h.food.amounts %}{{ NUT[k].name }} {{ fmt(h.food.amounts[k]) }}{{ NUT[k].unit.split(' ')[0] }}{{ ', ' if not loop.last }}{% endfor %}</span></p>{% endif %}
+    <div class="dots" role="img" aria-label="최근 30일: 달성 {{ s.grid|selectattr('state', 'equalto', 'done')|list|length }}일">{% for g in s.grid %}<i class="{{ g.state }}" title="{{ g.date }}{% if g.value is not none %} · {{ '%g'|format(g.value) }}{% endif %}"></i>{% endfor %}</div>
+    {% if h.source == 'manual' %}<details><summary>지난 7일 고치기</summary>
+      <ul class="past">{% for d in week[:-1]|reverse %}{% set g = s.grid|selectattr('date', 'equalto', d)|first %}
+        <li><span class="meta">{{ d[5:] }}</span>
+        <form method="post" action="/habits/{{ h.id }}/log" class="num"><input type="hidden" name="date" value="{{ d }}"><input type="hidden" name="back" value="/habits">
+          {% if h.kind == 'check' %}<select name="value" aria-label="{{ d }} 기록"><option value="1"{% if g and g.state == 'done' %} selected{% endif %}>했음</option><option value="0"{% if not g or g.state != 'done' %} selected{% endif %}>안 함</option></select>
+          {% else %}<input type="number" name="value" step="any" min="0" value="{{ '%g'|format(g.value) if g and g.value is not none }}" placeholder="0" aria-label="{{ d }} 값">{% endif %}
+          <button type="submit">저장</button></form></li>{% endfor %}</ul>
+    </details>{% endif %}
+    {% if h.source == 'manual' %}<details class="foodlink"><summary>{{ '먹는 음식 고치기' if h.food else '먹는 음식 연결 (영양 합계에 넣기)' }}</summary>
+      <form method="post" action="/habits/{{ h.id }}/food" class="hform">
+        <p class="meta">이 습관으로 먹는 음식이 있으면 넣어 두세요(예: 우유 300). 체크한 날 식단의 <a href="/diet#nutrients">영양소 섭취</a>에 더해져요.{% if h.kind == 'count' %} 수치 단위가 ml·g이면 기록한 양만큼 셈해요.{% endif %}</p>
+        <label>음식 <input type="text" name="food_name" list="hfood-list" value="{{ h.food.name if h.food else '' }}" required maxlength="60" placeholder="예: 우유"></label>
+        <label>체크 1번 양(g·ml) <input type="number" name="grams" step="any" min="1" max="5000" value="{{ '%g'|format(h.food.grams) if h.food else '' }}" required inputmode="decimal" placeholder="300"></label>
+        <details class="nfields"><summary>성분 직접 넣기 (체크 1번 양 기준, 비우면 영양표 값)</summary>
+          {% for gk, gname in GROUP_KO.items() %}<fieldset><legend>{{ gname }}</legend>
+            {% for k in ALL_KEYS if NUT[k].group == gk %}<label>{{ NUT[k].name }} <span class="u">{{ NUT[k].unit }}</span>
+              <input type="number" name="n_{{ k }}" step="any" min="0" inputmode="decimal"></label>{% endfor %}</fieldset>{% endfor %}
+        </details>
+        <button type="submit">저장</button></form>
+      {% if h.food %}<form method="post" action="/habits/{{ h.id }}/food"><input type="hidden" name="clear" value="1"><button type="submit" class="danger">연결 끊기</button></form>{% endif %}
+    </details>{% endif %}
+    <details{% if edit == h.id %} open{% endif %}><summary>{{ '고치기·순서·보관' if h.source == 'manual' else '순서·보관' }}</summary>
+      {% if h.source == 'manual' %}<form method="post" action="/habits/{{ h.id }}/edit" class="hform">
+        <label>이름 <input type="text" name="title" value="{{ h.title }}" required maxlength="80"></label>
+        {{ kindfields(h) }}{{ dayboxes(h.days, h) }}
+        <button type="submit">저장</button></form>{% endif %}
+      <div class="btns">
+        <form method="post" action="/habits/{{ h.id }}/up"><button type="submit" aria-label="위로">↑</button></form>
+        <form method="post" action="/habits/{{ h.id }}/down"><button type="submit" aria-label="아래로">↓</button></form>
+        <form method="post" action="/habits/{{ h.id }}/archive"><button type="submit">보관 (기록은 남음)</button></form>
+      </div>
+    </details>
+  </section>{% endfor %}</div>
+{% else %}<section><p class="meta">아직 습관이 없어요. 아래에서 추가하세요. 예: 운동 30분(수치형), 물 2 L(수치형), 영양제(체크형)</p></section>{% endif %}
+
+<datalist id="hfood-list">{% for f in foods %}<option value="{{ f.name_ko }}">{{ f.kcal|round|int }} kcal/100g</option>{% endfor %}</datalist>
+<section id="add" style="margin-top:14px"><h2>습관 추가</h2>
+  <form method="post" action="/habits" class="hform">
+    <label>이름 <input type="text" name="title" required maxlength="80" placeholder="예: 운동"></label>
+    {{ kindfields(none) }}{{ dayboxes(none) }}
+    <button type="submit">추가</button></form>
+</section>
+
+{% if archived %}<section style="margin-top:14px"><h2>보관한 습관 <span class="big">{{ archived|length }}</span></h2>
+  <ul>{% for h in archived %}<li>{{ h.title }} <span class="meta">— 보관 {{ h.archived_at[:10] }}</span>
+    <form method="post" action="/habits/{{ h.id }}/restore" style="display:inline"><button type="submit">되살리기</button></form></li>{% endfor %}</ul>
+</section>{% endif %}
+<style>
+  .hgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; }
+  .habit h2 { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .habit .ht { flex:1; min-width:0; font-size:15px; letter-spacing:0; text-transform:none; color:var(--ink); }
+  .habit.off { opacity:.75; }
+  .today-row { display:flex; align-items:center; gap:10px; margin:6px 0 10px; min-height:36px; }
+  .today-row form, .past form, .btns form { margin:0; display:flex; gap:6px; align-items:center; }
+  .big-chk { padding:7px 16px; border-radius:10px; font-weight:700; }
+  .big-chk.ok { background:#11251a; color:var(--green); border-color:#2a5a35; }
+  .num input[type=number] { width:80px; padding:4px 6px; }
+  .today-row .bar { flex:1; height:8px; background:var(--card2); border-radius:99px; overflow:hidden; display:block; }
+  .today-row .bar i { display:block; height:100%; border-radius:99px; }
+  .kpis { display:flex; gap:18px; margin-bottom:8px; }
+  .kpis small { display:block; font-size:11px; color:var(--faint); font-weight:700; letter-spacing:.08em; }
+  .kpis b { font-size:20px; }
+  .dots { display:grid; grid-template-columns:repeat(30,minmax(0,1fr)); gap:3px; margin-bottom:8px; }
+  .dots i { aspect-ratio:1; border-radius:3px; background:var(--card2); }
+  .dots i.done { background:var(--green); } .dots i.part { background:var(--accent); opacity:.7; }
+  .dots i.miss { background:#3a2228; } .dots i.today { outline:1px solid var(--muted); }
+  .dots i.off { background:transparent; outline:1px dashed var(--line); } .dots i.before { visibility:hidden; }
+  .past { list-style:none; padding:0; margin:6px 0; } .past li { display:flex; gap:8px; align-items:center; padding:3px 0; }
+  .hform { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end; margin-top:8px; }
+  .hform label { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted); }
+  .days { border:0; padding:0; margin:0; display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .days legend { width:100%; font-size:12px; }
+  .days.every input[type=number] { width:64px; }
+  .days label { flex-direction:row; align-items:center; gap:2px; color:var(--ink); font-size:13px; }
+  .btns { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  .hfood { margin:8px 0 0; font-size:12.5px; display:flex; flex-direction:column; gap:2px; }
+  .hfood .fn { color:var(--ink); } .hfood .fa { color:var(--blue); line-height:1.5; }
+  .foodlink .hform { margin-top:6px; }
+  .nfields { flex:1 1 100%; }
+  .nfields fieldset { border:0; border-top:1px solid var(--line); margin:8px 0 0; padding:8px 0 0; display:flex; flex-wrap:wrap; gap:8px 12px; }
+  .nfields legend { font-size:12px; color:var(--faint); padding:0 6px 0 0; }
+  .nfields .u { color:var(--faint); } .nfields input { width:90px; }
+  .danger { color:var(--red); }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; margin-top:4px; }
+  .hsupp { list-style:none; margin:0 0 10px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card2); }
+  .hsupp li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 10px; padding:4px 0; border-top:1px solid var(--line); }
+  .hsupp li:first-child { border-top:0; }
+  .hsupp .sn { font-weight:600; min-width:0; }
+  .hsupp .sc { font-size:12.5px; color:var(--muted); text-align:right; font-variant-numeric:tabular-nums; }
+  .hsupp .sc.st-low { color:var(--yellow); } .hsupp .sc.st-empty { color:var(--red); }
+  .hsupp .sw { grid-column:1/-1; font-size:12.5px; color:var(--muted); }
+  .hsupp li.more { display:block; font-size:12.5px; }
+</style>
+{% endblock %}

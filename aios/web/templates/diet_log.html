@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}지난 식사 — ai-os{% endblock %}
+{% block crumb %}생활 › <a href="/diet">식단</a> › <b>지난 식사</b>{% endblock %}
+{% block body %}
+<div class="head"><div><h1>지난 식사</h1></div>
+  <span class="meta"><a href="/diet">오늘 식단</a> · 체중은 <a href="/weight">체중</a>, 목표는 <a href="/profile">프로필</a>에서</span></div>
+
+<section id="history" class="hsec">
+  <h3>지난 식사 (최근 30일, 먹음으로 체크한 것)</h3>
+  {% if hist %}<ul class="hist">{% for h in hist %}{% set t = h.totals %}
+    <li><a class="hd" href="/diet?date={{ h.date }}">{{ h.date[5:].replace('-', '/') }}</a>
+      <span class="hk"><b>{{ t.kcal|round|int }}</b> kcal{% if tg %} <span class="meta">/ {{ tg.kcal }}</span>{% endif %}</span>
+      <span class="meta hm">탄 {{ t.carb|round|int }} · 단 {{ t.protein|round|int }} · 지 {{ t.fat|round|int }} g · {{ t.slots }}끼</span>
+      <span class="hn">{% for m in MEALS %}{% if h.names[m] %}<span><i>{{ MEAL_KO[m] }}</i> {{ h.names[m]|join(', ') }}</span>{% endif %}{% endfor %}{% if t.plan_items %}<span class="meta">계획만 {{ t.plan_items }}개</span>{% endif %}</span>
+    </li>{% endfor %}</ul>
+  {% else %}<p class="meta">최근 30일 식사 기록이 없어요. <a href="/diet">오늘 식단</a>에서 넣어 보세요.</p>{% endif %}
+</section>
+<style>
+  .hsec { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:18px; }
+  .hsec h3 { margin:0 0 8px; }
+  .hist li { display:grid; grid-template-columns:64px 130px 1fr; gap:4px 12px; align-items:baseline; }
+  .hist .hd { font-weight:700; } .hist .hk b { font-variant-numeric:tabular-nums; }
+  .hist .hn { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; }
+  .hist .hn i { font-style:normal; color:var(--faint); margin-right:2px; }
+  @media (max-width:700px) { .hist li { grid-template-columns:56px 1fr; } .hist .hm, .hist .hn { grid-column:1 / -1; } }
+</style>
+{% endblock %}

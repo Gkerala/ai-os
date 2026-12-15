@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+{% block title %}식단 — ai-os{% endblock %}
+{% block crumb %}생활 › <b>식단</b>{% endblock %}
+{% block body %}
+{% set t = s.totals %}{% set tg = s.targets %}
+<div class="head"><div><h1>식단</h1></div>
+  <nav class="daynav" aria-label="날짜 이동">
+    <a href="/diet?date={{ prev }}" aria-label="전날">‹</a>
+    <form method="get" action="/diet"><input type="date" name="date" value="{{ day }}" aria-label="날짜" onchange="this.form.submit()"></form>
+    <a href="/diet?date={{ next }}" aria-label="다음날">›</a>
+    {% if day != today %}<a class="today" href="/diet">오늘로</a>{% endif %}
+  </nav>
+  <span class="meta dn-links"><a href="/diet/log">지난 식사</a></span>
+</div>
+{% if error %}<div class="banner">{{ error }}</div>{% endif %}
+
+<div class="dsplit">
+  {# 왼쪽: 먹은 것 합계 vs 목표. 칼로리 막대는 탄·단·지가 낸 칼로리로 나눠 칠한다 #}
+  <section class="dtot" id="total" aria-label="먹은 것 합계">
+    <div class="kc"><b>{{ '{:,}'.format(t.kcal|round|int) }}</b><span> / {{ '{:,}'.format(tg.kcal) if tg else '–' }} kcal</span></div>
+    <p class="meta">{% if day == today %}오늘{% else %}{{ day[5:].replace('-', '/') }}{% endif %} 먹음으로 체크한 {{ t["items"] }}개 기준{% if t.plan_items %} · 계획 {{ t.plan_items }}개({{ t.plan_kcal|round|int }} kcal)는 아직 안 셈{% endif %}</p>
+    {% set base = [tg.kcal if tg else 0, t.kcal + t.plan_kcal, 1]|max %}
+    {% set ck, pk, fk = t.carb * 4, t.protein * 4, t.fat * 9 %}
+    <div class="kbar" role="img" aria-label="칼로리 {{ t.kcal|round|int }}{% if tg %} / 목표 {{ tg.kcal }}{% endif %}">
+      <i class="c" style="width:{{ (100 * ck / base)|round(1) }}%"></i><i class="p" style="width:{{ (100 * pk / base)|round(1) }}%"></i><i class="f" style="width:{{ (100 * fk / base)|round(1) }}%"></i><i class="pl" style="width:{{ (100 * t.plan_kcal / base)|round(1) }}%"></i>
+      {% if tg %}<s style="left:{{ (100 * tg.kcal / base)|round(1) }}%" title="목표 {{ tg.kcal }} kcal"></s>{% endif %}
+    </div>
+    {% if tg %}{% set left = tg.kcal - t.kcal %}<p class="kleft {{ 'over' if left < 0 }}">{{ '남은' if left >= 0 else '넘은' }} {{ '{:,}'.format(left|abs|round|int) }} kcal</p>{% endif %}
+    <ul class="macros">{% for key, name, cls in (("carb", "탄수화물", "c"), ("protein", "단백질", "p"), ("fat", "지방", "f")) %}
+      {% set v = t[key] %}{% set goal = tg[key] if tg else None %}
+      <li><span class="sw {{ cls }}"></span><span class="mn">{{ name }}</span><b>{{ v|round|int }}</b><span class="meta">{% if goal %}/ {{ goal }} g{% else %}g{% endif %}</span>
+        {% if goal %}{% set pc = [100, (100 * v / goal)|round|int]|min %}<span class="mbar"><i class="{{ cls }}" style="width:{{ pc }}%"></i></span>{% endif %}</li>{% endfor %}
+      <li class="sugar"><span class="sw"></span><span class="mn">당</span><b>{{ t.sugar|round|int }}</b><span class="meta">{% if tg %}/ {{ tg.sugar }} g 이하{% else %}g{% endif %}</span></li>
+    </ul>
+    {% if not tg %}<p class="hint"><a href="/profile">프로필을 넣으면</a> 목표 칼로리와 탄·단·지가 보여요.</p>{% endif %}
+    {% if nav.show.habits %}{% if habit %}<p class="meta hl">습관 '{{ habit.title }}'에 먹은 끼니 수가 자동으로 들어가요 ({{ t.slots }}/{{ habit.target|int }}끼).</p>
+    {% else %}<form method="post" action="/diet/habit" class="hl"><input type="hidden" name="date" value="{{ day }}"><button type="submit">습관에 '식단 기록' 연결</button>
+      <span class="meta">하루 2끼 이상 먹음으로 체크하면 달성</span></form>{% endif %}{% endif %}
+  </section>
+
+  {# 오른쪽: 끼니 순서대로. 계획(점선)은 체크해야 합계에 들어간다 #}
+  <section class="dmeals" aria-label="끼니별 식단">
+    {% for m in MEALS %}{% set items = meals[m] %}{% set eaten = items|selectattr("eaten")|list %}
+    <div class="slot" id="meal-{{ m }}">
+      <div class="sh"><h3>{{ MEAL_KO[m] }}</h3>
+        <span class="meta">{{ eaten|sum(attribute='kcal')|round|int }} kcal</span>
+        {% if items|rejectattr("eaten")|list %}<form method="post" action="/diet/slot"><input type="hidden" name="date" value="{{ day }}"><input type="hidden" name="meal" value="{{ m }}"><button type="submit" class="slotchk">{{ MEAL_KO[m] }} 다 먹음</button></form>{% endif %}
+        <a class="addlink" href="#add" data-meal="{{ m }}">추가</a></div>
+      {% if items %}<ul class="items">{% for x in items %}
+        <li id="m{{ x.id }}" class="{{ 'eaten' if x.eaten else 'plan' }}">
+          <form method="post" action="/diet/meals/{{ x.id }}/toggle"><button type="submit" class="chk" aria-pressed="{{ 'true' if x.eaten else 'false' }}" aria-label="{{ x.name }} {{ '먹음 취소' if x.eaten else '먹음' }}">{{ '✓' if x.eaten else '' }}</button></form>
+          <span class="nm">{{ x.name }}{% if x.via == 'photo' %} <span class="tag">사진</span>{% elif not x.eaten %} <span class="tag">계획</span>{% endif %}</span>
+          <span class="gq">{{ x.grams|round|int }} {{ x.unit or 'g' }}</span>
+          <span class="kc2">{{ x.kcal|round|int }}</span>
+          <details class="gram"><summary class="eb" aria-label="{{ x.name }} 수정">수정</summary>
+            <div class="ep">
+              <form method="post" action="/diet/meals/{{ x.id }}/grams"><label>양 <input type="number" name="grams" value="{{ x.grams|round|int }}" min="1" max="5000" step="any" inputmode="decimal" aria-label="{{ x.name }} 양({{ x.unit or 'g' }})"> {{ x.unit or 'g' }}</label><button type="submit">양 저장</button></form>
+              {% if x.personal %}<a href="/diet/foods/{{ x.food_id }}?date={{ day }}">영양값·이름 고치기</a>{% endif %}
+              <form method="post" action="/diet/meals/{{ x.id }}/delete"><button type="submit" class="del">지우기</button></form>
+            </div></details>
+        </li>{% endfor %}</ul>
+      {% else %}<p class="meta empty">아직 없음</p>{% endif %}
+    </div>{% endfor %}
+    {% if meals.values()|map('length')|sum %}<form method="post" action="/diet/copy" class="copy"><input type="hidden" name="src" value="{{ day }}"><input type="hidden" name="dst" value="{{ next }}">
+      <button type="submit">이 식단을 다음날 계획으로 복사</button></form>{% endif %}
+  </section>
+</div>
+
+
+{# 영양소 섭취: 식단(먹음) + 영양제(먹은 날) 합계를 1인 기준량과 비교. 막대는 0~150 %, 세로선이 기준량(100 %) #}
+{% macro ntable(n, full) -%}
+  {% set gs = n.all_groups if full else [{'name': '열량·다량 영양소', 'rows': n.basic}] %}
+  {% if gs %}{% for g in gs %}
+  <table class="ntab">
+    <caption>{{ g.name }}</caption>
+    <thead><tr><th scope="col">영양소</th><th scope="col" class="num">식단</th><th scope="col" class="num">습관</th><th scope="col" class="num">영양제</th><th scope="col" class="num">합계</th><th scope="col" class="num">1인 기준</th><th scope="col" class="bar">기준 대비</th></tr></thead>
+    <tbody>{% for r in g.rows %}
+      <tr class="{{ 'ul' if r.over_ul }}{{ ' zero' if not r.total and not r.miss }}">
+        <th scope="row">{{ r.name }}<span class="u">{{ r.unit }}</span></th>
+        <td class="num">{{ fmt(r.diet) if r.diet is not none else '' }}</td>
+        <td class="num hb">{{ fmt(r.habit) if r.habit else '' }}{% if r.miss_habit %}<span class="miss" title="안 먹은 양">+{{ fmt(r.miss_habit) }}</span>{% endif %}</td>
+        <td class="num sp">{{ fmt(r.supp) if r.supp else '' }}{% if r.miss_supp %}<span class="miss" title="안 먹은 양">+{{ fmt(r.miss_supp) }}</span>{% endif %}</td>
+        <td class="num tot">{{ fmt(r.total) }}{% if r.miss %}<span class="miss">먹으면 {{ fmt(r.full) }}</span>{% endif %}</td>
+        <td class="num ref">{{ fmt(r.ref) if r.ref else '–' }}</td>
+        <td class="bar"><div class="nb">{% if r.ref %}
+          {% set dw = [100, (100 * (r.diet or 0) / r.ref / 1.5)]|min %}{% set hw = [100 - dw, (100 * (r.habit or 0) / r.ref / 1.5)]|min %}{% set sw = [100 - dw - hw, (100 * (r.supp or 0) / r.ref / 1.5)]|min %}{% set mw = [100 - dw - hw - sw, (100 * (r.miss or 0) / r.ref / 1.5)]|min %}
+          <span class="nbar" role="img" aria-label="{{ r.name }} 1인 기준의 {{ r.pct }}%{% if r.pct_full %}, 다 먹었으면 {{ r.pct_full }}%{% endif %}">{% if dw > 0 %}<i class="d" style="width:{{ dw|round(1) }}%"></i>{% endif %}{% if hw > 0 %}<i class="h" style="width:{{ hw|round(1) }}%"></i>{% endif %}{% if sw > 0 %}<i class="s" style="width:{{ sw|round(1) }}%"></i>{% endif %}{% if mw > 0 %}<i class="m" style="width:{{ mw|round(1) }}%"></i>{% endif %}<s></s></span>
+          <span class="npc{{ ' hi' if r.pct >= 100 }}">{{ r.pct }}%{% if r.pct_full %}<span class="miss"> → {{ r.pct_full }}%</span>{% endif %}</span>
+          {% if r.over_ul %}<span class="ulw">상한 {{ fmt(r.ul) }} 넘음</span>{% endif %}
+        {% else %}<span class="meta">기준 없음</span>{% endif %}</div></td>
+      </tr>{% endfor %}</tbody>
+  </table>{% endfor %}
+  {% endif %}
+{%- endmacro %}
+<section class="nutri" id="nutrients" aria-labelledby="nutri-h">
+  <div class="nhead"><h3 id="nutri-h">영양소 섭취</h3>
+    <div class="seg" role="radiogroup" aria-label="기간">
+      <label><input type="radio" name="nper" value="day" checked> {% if day == today %}오늘{% else %}{{ day[5:].replace('-', '/') }}{% endif %}</label>
+      <label><input type="radio" name="nper" value="avg"> 최근 7일 하루 평균</label></div>
+    <button type="button" class="nmore" id="nmore" aria-expanded="false" aria-controls="nutrients">자세히 보기</button>
+    <span class="legend"><i class="d"></i>식단 <i class="h"></i>습관 <i class="s"></i>영양제 <i class="m"></i>안 먹음 <s></s>1인 기준</span>
+  </div>
+  {# 자세히 보기(v0.19.0): 꺼져 있으면 열량·다량 영양소만, 켜면 비타민·무기질·기타까지 목록 전부(0인 것도). 고른 상태는 이 기기에 기억 #}
+  <div class="nper" data-per="day"><div class="nbrief">{{ ntable(nt, false) }}</div><div class="nfull" hidden>{{ ntable(nt, true) }}</div></div>
+  <div class="nper" data-per="avg" hidden><div class="nbrief">{{ ntable(nt7, false) }}</div><div class="nfull" hidden>{{ ntable(nt7, true) }}</div><p class="meta">{{ nt7.since[5:].replace('-', '/') }}~{{ day[5:].replace('-', '/') }} 7일 합을 7로 나눈 값이에요(기록 없는 날도 0으로 셈).</p></div>
+  <p class="meta nhint" id="nhint">{% if nt.micro_count %}비타민·무기질 등 {{ nt.micro_count }}가지가 이 날 들어왔어요. '자세히 보기'에서 영양소 {{ nt.all_groups|map(attribute='rows')|map('length')|sum }}가지를 모두 볼 수 있어요.{% else %}'자세히 보기'를 켜면 비타민·무기질까지 영양소 {{ nt.all_groups|map(attribute='rows')|map('length')|sum }}가지를 모두 보여요.{% endif %}</p>
+  <ul class="nnote">
+    {% if nt.missed %}<li class="miss-list">안 먹은 것(빨간 숫자): {% for x in nt.missed %}{{ x.name }}{% if x.empty %} — 남은 수 0{% endif %}{% if x.no_habit %} — 연결 습관 없음{% endif %}{{ ', ' if not loop.last }}{% endfor %}. 먹었으면 그만큼 더 채워져요.</li>{% endif %}
+    <li>식단은 먹음으로 체크한 식사의 열량·탄수화물·단백질·지방·당을 셈하고, 비타민·무기질은 값이 있는 내장 음식(우유·시금치나물·고구마·감자·바나나·사과·토마토·아몬드·삶은 달걀·그릭요거트·닭가슴살·밥·오트밀 등)만 셈해요(근사값). 요리·배달·내 음식의 비타민·무기질은 아직 0으로 셈해요.</li>
+    <li>습관은 먹는 음식을 연결한 습관(예: 우유)을 체크한 날 그 양만큼 셈해요.{% if nt.habit_eaten %} 이 날: {% for x in nt.habit_eaten %}{{ x.food }} {{ '%g'|format(x.grams|round|int) }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %} 연결은 <a href="/habits">습관</a>의 '먹는 음식 연결'에서 해요.</li>
+    <li>영양제는 연결한 습관을 체크한 날 한 번 먹은 것으로 셈해요.{% if nt.taken %} 이 날 먹음: {% for x in nt.taken %}{{ x.name }}{{ ', ' if not loop.last }}{% endfor %}.{% else %} 이 날은 먹은 영양제가 없어요.{% endif %}
+      {% if nt.missing %}<b class="warn">성분을 안 넣은 영양제: {{ nt.missing|join(', ') }}</b> — <a href="/supplements">영양제</a>에서 1회분 성분을 넣어 주세요.{% endif %}</li>
+    <li>1인 기준: {{ nt.source }}{% if nt.sex == 'm' %}, 남성{% elif nt.sex == 'f' %}, 여성{% else %}, 남녀 평균(프로필에 성별을 넣으면 맞춰져요){% endif %}. 탄수화물·지방·당은 기준 열량의 60·25·10 %. 위쪽 칼로리 목표는 프로필로 계산한 개인 목표라 값이 다를 수 있어요.</li>
+  </ul>
+</section>
+
+<section id="add" class="dadd">
+  <h3>식사 넣기</h3>
+  <form method="post" action="/diet/photo" enctype="multipart/form-data" class="photo{{ ' drop' if not mobile }}" id="photo-form">
+    <input type="hidden" name="date" value="{{ day }}"><input type="hidden" name="meal" value="{{ default_meal }}" class="meal-sync">
+    {% if mobile %}<div class="pbtns"><label class="camera"><input type="file" name="photo" accept="image/*" capture="environment" id="photo-in">사진 찍어 분석</label>
+    <label class="camera alt"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" id="photo-pick">앨범에서 골라 분석</label></div>
+    {% else %}<label class="camera"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" id="photo-in">사진 골라 분석</label>
+    <span class="drophint">또는 음식 사진을 여기로 끌어다 놓기</span>
+    <noscript><button type="submit">분석</button></noscript>{% endif %}
+    <p class="meta">음식 사진 한 장만 Claude로 보내 음식 이름과 양을 추정해요. 영양표에 없는 음식은 100 g당 추정값도 받아, 확인하면 개인 음식으로 넣어요. 사진은 분석 뒤 지우고, 체중·기록은 보내지 않아요.</p>
+    <p class="meta busy" id="photo-busy" role="status" hidden>분석 중이에요 (보통 20~60초)…</p>
+  </form>
+  <form method="post" action="/diet/meals" class="manual">
+    <input type="hidden" name="date" value="{{ day }}">
+    <label>끼니 <select name="meal" id="meal-sel">{% for m in MEALS %}<option value="{{ m }}"{% if m == default_meal %} selected{% endif %}>{{ MEAL_KO[m] }}</option>{% endfor %}</select></label>
+    <label class="fname">음식 <input type="text" name="food_name" id="food-in" list="food-list" required autocomplete="off" placeholder="예: 쌀밥, 김치찌개, banana" maxlength="60"></label>
+    <label class="amt">양 <input type="number" name="amount" value="1" min="0.01" step="any" inputmode="decimal" required>
+      <select name="unit" id="unit-sel" aria-label="단위"><option value="serving">인분</option><option value="g">g</option><option value="ml">ml</option></select></label>
+    <fieldset class="mode"><legend class="sr">넣는 방식</legend>
+      <label><input type="radio" name="mode" value="eaten" checked> 먹었음</label>
+      <label><input type="radio" name="mode" value="plan"> 계획만</label></fieldset>
+    <button type="submit">넣기</button>
+  </form>
+  <form method="post" action="/diet/delivery" class="manual dlv" id="dlv-form">
+    <input type="hidden" name="date" value="{{ day }}"><input type="hidden" name="meal" value="{{ default_meal }}" class="meal-sync">
+    <label class="fname">음식 찾기 <input type="text" name="name" required autocomplete="off" placeholder="예: 교촌 허니콤보, 스타벅스 카페라떼 톨" maxlength="60"></label>
+    <label class="amt">양 <input type="number" name="amount" value="1" min="0.01" step="any" inputmode="decimal" required> 인분</label>
+    <button type="submit">칼로리 찾기</button>
+    <p class="meta">영양표에 없는 음식·음료는 이름만 Claude로 보내 웹에서 영양값을 찾아요(20~60초). 확인 뒤 내 영양표에 저장돼서 다음부터는 바로 넣어져요. 끼니는 위에서 고른 것을 써요.</p>
+    <p class="meta busy" id="dlv-busy" hidden>찾는 중이에요…</p>
+  </form>
+  <datalist id="food-list">{% for f in foods %}<option value="{{ f.name_ko }}"{% if f.liquid %} data-liquid="1"{% endif %}>{{ f.name_en or '' }} · {{ f.kcal|round|int }} kcal/100{{ 'ml' if f.liquid else 'g' }} · 1인분 {{ f.serving_g|int }}{{ 'ml' if f.liquid else 'g' }}</option>{% endfor %}</datalist>
+  <p class="hint">영양은 100 g당 내장 영양표(공공 데이터 {{ foods|length }}종)로 계산해요. 1인분 g은 음식마다 기본값이라 실제와 다르면 g으로, 우유·음료 같은 마시는 것은 알아서 ml로 바뀌어요(1 ml ≈ 1 g로 계산).</p>
+  <details class="custom"><summary>영양표에 없는 음식 직접 추가</summary>
+    <form method="post" action="/diet/foods" class="cf"><input type="hidden" name="date" value="{{ day }}">
+      <label>이름 <input type="text" name="name" required maxlength="60"></label>
+      <label>kcal <input type="number" name="kcal" required min="0" max="1000" step="any"></label>
+      <label>탄수 g <input type="number" name="carb" min="0" max="100" step="any"></label>
+      <label>단백질 g <input type="number" name="protein" min="0" max="100" step="any"></label>
+      <label>지방 g <input type="number" name="fat" min="0" max="100" step="any"></label>
+      <label>당 g <input type="number" name="sugar" min="0" max="100" step="any"></label>
+      <label>1인분 g·ml <input type="number" name="serving_g" min="1" max="3000" step="any" placeholder="100"></label>
+      <label class="lq"><input type="checkbox" name="liquid" value="1"> 마시는 것(ml)</label>
+      <span class="meta">값은 모두 100 g당, 마시는 것은 100 ml당 (포장지 영양성분표 기준). 체크 안 해도 이름이 음료면 ml로 알아봐요</span>
+      <button type="submit">영양표에 추가</button></form>
+    {% if mine %}<p class="meta mine">내 음식 고치기: {% for f in mine %}<a href="/diet/foods/{{ f.id }}?date={{ day }}">{{ f.name_ko }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}</details>
+</section>
+
+<style>
+  .daynav { display:flex; align-items:center; gap:6px; }
+  .daynav a { padding:4px 10px; border:1px solid var(--line); border-radius:8px; color:var(--ink); }
+  .daynav a.today { font-size:12.5px; color:var(--muted); }
+  .daynav form { margin:0; } .daynav input { padding:4px 6px; }
+  .dn-links { margin-left:auto; display:flex; gap:14px; }
+  .dsplit { display:grid; grid-template-columns:minmax(260px, 340px) minmax(0, 1fr); gap:18px; align-items:start; }
+  .dtot { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; position:sticky; top:12px; }
+  .kc b { font-size:40px; font-weight:800; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .kc span { color:var(--muted); font-size:15px; }
+  .kbar { position:relative; display:flex; height:16px; background:var(--card2); border-radius:4px; margin:14px 0 6px; overflow:visible; }
+  .kbar i { height:100%; display:block; } .kbar i:first-child { border-radius:4px 0 0 4px; }
+  .kbar i + i { border-left:2px solid var(--card); } /* 칸 사이 2px 틈 (dataviz) */
+  .kbar s { position:absolute; top:-5px; bottom:-5px; width:2px; background:var(--ink); transform:translateX(-1px); }
+  .c { background:var(--yellow); } .p { background:var(--blue); } .f { background:var(--accent); }
+  .kbar .pl { background:repeating-linear-gradient(135deg, var(--line) 0 4px, transparent 4px 8px); }
+  .kleft { margin:0 0 12px; font-weight:700; color:var(--green); } .kleft.over { color:var(--red); }
+  .macros li { display:grid; grid-template-columns:12px 64px auto 1fr; align-items:center; gap:4px 8px; padding:7px 0; }
+  .macros .mbar { grid-column:2 / -1; height:4px; background:var(--card2); border-radius:2px; overflow:hidden; } .macros .mbar i { display:block; height:100%; }
+  .macros .sw { width:10px; height:10px; border-radius:2px; } .macros .sugar .sw { border:1px solid var(--muted); }
+  .macros b { font-variant-numeric:tabular-nums; }
+  .hl { margin:12px 0 0; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .slot { border-top:1px solid var(--line); padding:4px 0 10px; } .slot:first-child { border-top:0; }
+  .sh { display:flex; align-items:center; gap:10px; } .sh h3 { margin:10px 0 6px; font-size:16px; } .sh form { margin:0; }
+  .sh .addlink { margin-left:auto; font-size:13px; } .slotchk { font-size:12.5px; padding:2px 10px; }
+  .items li { display:flex; align-items:center; gap:10px; padding:6px 0; }
+  .items form { margin:0; }
+  .chk { width:30px; height:30px; border-radius:8px; border:1.5px solid var(--muted); background:none; color:var(--green); font-weight:700; padding:0; flex:none; }
+  .items li.eaten .chk { border-color:var(--green); background:#11251a; }
+  .items li.plan { opacity:.8; } .items li.plan .chk { border-style:dashed; }
+  .nm { flex:1; min-width:0; }
+  .items li { flex-wrap:wrap; }
+  .gq { color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+  .gram[open] { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-left:34px; }
+  .gram .eb { cursor:pointer; list-style:none; font-size:12.5px; padding:3px 10px; border:1px solid var(--line); border-radius:8px; color:var(--ink); }
+  .gram .eb::-webkit-details-marker { display:none; }
+  .gram[open] .eb { border-color:var(--accent); color:var(--accent); }
+  .ep { flex:1; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; padding:4px 0; }
+  .ep form { display:flex; gap:6px; align-items:center; } .ep label { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:13px; }
+  .gram input { width:80px; } .del { color:var(--red); }
+  .kc2 { width:48px; text-align:right; font-variant-numeric:tabular-nums; } .kc2::after { content:" kcal"; color:var(--faint); font-size:11px; }
+  .empty { margin:2px 0 6px; } .copy { margin-top:10px; }
+  .dadd { margin-top:24px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .dadd h3 { margin:0 0 12px; }
+  .manual, .cf { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; }
+  .manual label, .cf label { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); }
+  .manual .fname { flex:1 1 220px; } .manual .fname input { width:100%; }
+  .manual .amt { flex-direction:row; align-items:center; gap:6px; } .manual .amt input { width:80px; }
+  .mode { border:0; margin:0; padding:0; display:flex; gap:12px; } .mode label { flex-direction:row; align-items:center; color:var(--ink); font-size:14px; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .cf input { width:96px; } .cf label:first-child input { width:160px; }
+  .dlv { margin-top:14px; padding-top:14px; border-top:1px solid var(--line); } .dlv .meta { flex-basis:100%; margin:0; }
+  .custom { margin-top:10px; } .custom summary { cursor:pointer; color:var(--blue); }
+  .photo { margin-bottom:16px; padding-bottom:14px; border-bottom:1px solid var(--line); }
+  .camera { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 18px; border-radius:10px; background:var(--accent); color:#1a1300; font-weight:700; font-size:16px; cursor:pointer; }
+  .camera input { position:absolute; width:1px; height:1px; opacity:0; }
+  .busy { color:var(--accent); }
+  .pbtns { display:flex; flex-wrap:wrap; gap:8px 10px; margin-bottom:8px; }
+  .camera.alt { background:var(--card2); color:var(--ink); border:1px solid var(--line); }
+  .camera:has(input:focus-visible) { outline:2px solid var(--lamp); outline-offset:2px; }
+  /* PC: 점선 띠에 파일을 끌어다 놓으면 분석. 끌어올 때만 lamp색으로 반응 */
+  .photo.drop { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:14px 16px; border:1.5px dashed var(--line); border-radius:var(--r-panel); background:var(--card); }
+  .photo.drop .camera { font-size:14.5px; padding:9px 16px; }
+  .photo.drop .camera:has(input:focus-visible) { outline:2px solid var(--lamp); outline-offset:2px; }
+  .drophint { color:var(--muted); font-size:13.5px; }
+  .photo.drop .meta { flex-basis:100%; margin:0; }
+  .photo.drop.over { border-color:var(--lamp); background:var(--lamp-dim); }
+  .photo.drop.over .drophint { color:var(--ink); }
+
+  .nutri { margin-top:24px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .nhead { display:flex; align-items:center; gap:10px 16px; flex-wrap:wrap; margin-bottom:6px; }
+  .nhead h3 { margin:0; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg label { padding:4px 12px; font-size:13px; cursor:pointer; color:var(--muted); }
+  .seg label:has(input:checked) { background:var(--card2); color:var(--ink); font-weight:600; }
+  .seg label:focus-within { outline:2px solid var(--blue); outline-offset:-2px; }
+  .seg input { position:absolute; opacity:0; width:1px; height:1px; }
+  .legend { margin-left:auto; font-size:12.5px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; } .legend i + i, .legend i ~ s { margin-left:8px; }
+  .legend s { display:inline-block; width:2px; height:12px; background:var(--ink); }
+  .nutri .d { background:var(--green); } .nutri .h { background:var(--blue); } .nutri .s { background:var(--purple); }
+  .ntab td.hb { color:var(--blue); }
+  /* 안 먹은 양(v0.20.0): 먹기로 한 영양제·습관 음식을 안 먹었으면 그만큼 빨간색 */
+  .ntab .miss { display:block; color:var(--red); font-size:12px; font-weight:400; white-space:nowrap; }
+  .ntab .npc .miss { display:inline-block; }
+  .nutri .m { background:repeating-linear-gradient(135deg, var(--red) 0 3px, transparent 3px 6px); border:1px solid var(--red); box-sizing:border-box; }
+  .nnote .miss-list { color:var(--red); }
+  .nmore { font:inherit; font-size:13px; padding:4px 12px; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--muted); cursor:pointer; }
+  .nmore[aria-expanded=true] { background:var(--card2); color:var(--ink); font-weight:600; }
+  .ntab tr.zero th, .ntab tr.zero td { color:var(--faint); }
+  .ntab { width:100%; border-collapse:collapse; margin-top:12px; font-variant-numeric:tabular-nums; }
+  .ntab caption { text-align:left; font-size:12.5px; color:var(--muted); padding:0 0 4px; }
+  .ntab th, .ntab td { padding:6px 8px; border-top:1px solid var(--line); font-size:14px; text-align:left; font-weight:400; }
+  .ntab thead th { font-size:12px; color:var(--faint); border-top:0; white-space:nowrap; }
+  .ntab tbody th { white-space:nowrap; } .ntab .u { color:var(--faint); font-size:11.5px; margin-left:5px; }
+  .ntab .num { text-align:right; width:72px; } .ntab td.sp { color:var(--purple); } .ntab td.tot { font-weight:700; } .ntab td.ref { color:var(--muted); }
+  .ntab .bar { width:40%; min-width:200px; height:auto; overflow:visible; background:none; border-radius:0; } .ntab .bar i { border-radius:0; } /* base.html의 진행 막대 .bar(5px·hidden)와 이름이 겹침: 폰에서 칸이 블록이 되면 막대가 잘렸다 */
+  .ntab .nb { display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap; }
+  .nbar { position:relative; flex:1 1 120px; display:flex; height:10px; background:var(--card2); border-radius:3px; }
+  .nbar i { display:block; height:100%; } .nbar i:first-child { border-radius:3px 0 0 3px; } .nbar i + i { border-left:2px solid var(--card); }
+  .nbar s { position:absolute; left:66.67%; top:-3px; bottom:-3px; width:2px; background:var(--ink); }
+  .npc { width:44px; text-align:right; font-size:13px; color:var(--muted); } .npc.hi { color:var(--ink); font-weight:600; }
+  .ulw { flex-basis:100%; font-size:12px; color:var(--red); font-weight:600; } tr.ul td.tot { color:var(--red); }
+  .nnote { margin:14px 0 0; padding-left:18px; color:var(--muted); font-size:12.5px; line-height:1.6; }
+  .nnote .warn { color:var(--yellow); font-weight:600; }
+  @media (max-width:700px) {
+    /* 폰: 표를 블록으로 풀고 줄마다 flex. 표 안의 tr을 grid로 바꾸면 일부 폰 브라우저(Safari 등)가 칸 너비를 0으로 잡아 막대가 사라진다 */
+    .ntab, .ntab tbody, .ntab caption { display:block; width:100%; }
+    .ntab thead { display:none; }
+    .ntab tr { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; width:100%; border-top:1px solid var(--line); padding:6px 0; }
+    .ntab th, .ntab td { display:block; border:0; padding:0; }
+    .ntab tbody th { flex:1 1 auto; }
+    .ntab td.num:empty { display:none; }
+    .ntab td.ref::before { content:"기준 "; color:var(--faint); }
+    .ntab td.bar { flex:1 0 100%; width:100%; min-width:0; }
+    .ntab .nb { width:100%; }
+    .nbar { min-width:120px; }
+    .ntab .num { width:auto; } .legend { margin-left:0; }
+  }
+  @media (max-width:860px) { .dsplit { grid-template-columns:1fr; } .dtot { position:static; } .dn-links { margin-left:0; } }
+</style>
+<script>
+(() => {
+  // 영양소 섭취: 이 날 / 7일 평균 전환
+  document.querySelectorAll('input[name=nper]').forEach(r => r.addEventListener('change', () => {
+    document.querySelectorAll('.nper').forEach(d => d.hidden = d.dataset.per !== r.value);
+  }));
+  // 자세히 보기: 켜면 영양소 전부. 이 기기에 기억
+  const more = document.getElementById('nmore');
+  const setMore = on => {
+    more.setAttribute('aria-expanded', on);
+    document.querySelectorAll('.nbrief').forEach(d => d.hidden = on);
+    document.querySelectorAll('.nfull').forEach(d => d.hidden = !on);
+    document.getElementById('nhint').hidden = on;
+  };
+  if (more) {
+    let on = false; try { on = localStorage.getItem('aios-nutri-full') === '1'; } catch (e) {}
+    setMore(on);
+    more.addEventListener('click', () => { const v = more.getAttribute('aria-expanded') !== 'true'; setMore(v);
+      try { localStorage.setItem('aios-nutri-full', v ? '1' : '0'); } catch (e) {} });
+  }
+  // '추가' 링크를 누르면 그 끼니를 골라 둔다
+  const sel = document.getElementById('meal-sel');
+  const sync = () => document.querySelectorAll('.meal-sync').forEach(i => i.value = sel.value);
+  sel && sel.addEventListener('change', sync);
+  document.querySelectorAll('.addlink').forEach(a => a.addEventListener('click', () => { sel.value = a.dataset.meal; sync(); }));
+  // 마시는 음식을 고르면 단위를 ml로(인분은 그대로), 아니면 ml → g
+  const fin = document.getElementById('food-in'), usel = document.getElementById('unit-sel');
+  fin && usel && fin.addEventListener('input', () => {
+    const o = [...document.querySelectorAll('#food-list option')].find(x => x.value === fin.value.trim());
+    if (!o) return;
+    if (o.dataset.liquid && usel.value === 'g') usel.value = 'ml';
+    else if (!o.dataset.liquid && usel.value === 'ml') usel.value = 'g';
+  });
+  const dlv = document.getElementById('dlv-form');
+  dlv && dlv.addEventListener('submit', () => { document.getElementById('dlv-busy').hidden = false; dlv.querySelector('button').disabled = true; });
+  // 사진: 줄여(긴 변 1280px JPEG) 보낸다. 다시 그리면서 위치 정보(EXIF)도 빠진다. 실패하면 원본으로 보낸다
+  const inp = document.getElementById('photo-in'), form = document.getElementById('photo-form');
+  if (!inp) return;
+  let busy = false;
+  const send = async (file) => {
+    if (!file || busy) return;
+    const busyEl = document.getElementById('photo-busy');
+    if (!/^image\//.test(file.type)) { busyEl.textContent = '사진 파일(jpg·png·webp)만 돼요'; busyEl.hidden = false; return; }
+    busy = true; busyEl.textContent = '분석 중이에요 (보통 20~60초)…'; busyEl.hidden = false;
+    let blob = file;
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85)) || file;
+    } catch (e) { blob = file; }
+    // 본문에 사진만 담아 보낸다(서버가 메모리에서만 읽음). 날짜·끼니는 주소에
+    const q = new URLSearchParams({ date: form.date.value, meal: form.meal.value });
+    try {
+      const res = await fetch(form.action + '?' + q, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+      const html = await res.text();
+      document.open(); document.write(html); document.close();
+    } catch (e) { busy = false; if ([inp, pick].some(x => x && x.files && x.files[0] === file)) form.submit(); else { busyEl.textContent = '보내지 못했어요. 다시 해 주세요'; } }
+  };
+  inp.addEventListener('change', () => send(inp.files && inp.files[0]));
+  const pick = document.getElementById('photo-pick');  // 폰: 앨범(이미 찍은 사진)에서 고르기
+  pick && pick.addEventListener('change', () => send(pick.files && pick.files[0]));
+  // PC: 끌어다 놓기. 띠 밖에 떨어뜨려도 브라우저가 사진을 열지 않게 막는다
+  if (form.classList.contains('drop')) {
+    let depth = 0;
+    form.addEventListener('dragenter', e => { e.preventDefault(); depth++; form.classList.add('over'); });
+    form.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; form.classList.remove('over'); } });
+    form.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    form.addEventListener('drop', e => { e.preventDefault(); depth = 0; form.classList.remove('over'); send(e.dataTransfer.files && e.dataTransfer.files[0]); });
+    window.addEventListener('dragover', e => { if (!form.contains(e.target)) e.preventDefault(); });
+    window.addEventListener('drop', e => { if (!form.contains(e.target)) e.preventDefault(); });
+  }
+})();
+</script>
+{% endblock %}

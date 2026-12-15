@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}영양제 — ai-os{% endblock %}
+{% block crumb %}생활 › <b>영양제</b>{% endblock %}
+{% macro habit_select(sel) -%}
+  <label>연결 습관 <select name="habit_id">
+    <option value=""{% if not sel %} selected{% endif %}>연결 안 함</option>
+    {% for h in habit_list %}<option value="{{ h.id }}"{% if sel == h.id %} selected{% endif %}>{{ h.title }}</option>{% endfor %}</select></label>
+{%- endmacro %}
+{% macro count_fields(val) -%}
+  <label>남은 수 <input type="number" name="remaining" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(val) if val is not none }}" placeholder="모르면 비움"></label>
+  <label class="chk"><input type="checkbox" name="unknown" value="1"{% if val is none %} checked{% endif %}> 모름</label>
+{%- endmacro %}
+{% macro nutrient_fields(amounts) -%}
+  <details class="nfields"{% if amounts %} open{% endif %}><summary>성분 (한 번 먹는 양에 든 양){% if amounts %} · {{ amounts|length }}개{% endif %}</summary>
+    <p class="meta">통에 적힌 영양성분표를 보고, 위 '한 번에' 먹는 양 기준으로 넣어 주세요. 비운 칸은 0으로 봐요. 비타민 D가 IU로 적혀 있으면 40으로 나누면 μg이에요.</p>
+    {% for gk, gname in GROUP_KO.items() %}
+    <fieldset><legend>{{ gname }}</legend>
+      {% for k in SUPP_KEYS if NUT[k].group == gk %}
+      <label>{{ NUT[k].name }} <span class="u">{{ NUT[k].unit }}</span>
+        <input type="number" name="n_{{ k }}" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(amounts[k]) if amounts and k in amounts }}"></label>{% endfor %}
+    </fieldset>{% endfor %}
+  </details>
+{%- endmacro %}
+{% block body %}
+<div class="head"><div><div class="eyebrow">SUPPLEMENTS</div><h1>영양제</h1></div>
+  <span class="meta">습관을 체크하면 연결된 알약마다 한 번 먹는 양만큼 남은 수가 줄어요. 남은 수를 모르면 줄이지 않아요.
+  성분을 넣어 두면 그날 먹은 양이 <a href="/diet#nutrients">식단의 영양소 섭취</a>에 식단과 함께 더해져요.</span></div>
+
+{% for g in groups %}
+<section class="sgroup" id="{{ 'habit-%d'|format(g.habit_id) if g.habit_id else 'nohabit' }}">
+  <div class="ghead">
+    {% if g.habit_id %}
+      <div class="gt"><span class="gname">{{ g.title }}</span><span class="meta">습관 · {{ g.days }}{% if g.archived %} · 보관됨{% endif %}</span></div>
+      {% if not g.archived and g.kind == 'check' %}
+      <form method="post" action="/habits/{{ g.habit_id }}/log"><input type="hidden" name="back" value="/supplements">
+        <button type="submit" class="big-chk{{ ' ok' if g.taken }}" aria-pressed="{{ 'true' if g.taken else 'false' }}">{{ '✓ 오늘 먹었어요' if g.taken else '오늘 먹음' }}</button></form>
+      {% elif g.taken %}<span class="meta">오늘 먹음</span>{% endif %}
+    {% else %}
+      <div class="gt"><span class="gname">습관에 연결 안 됨</span><span class="meta">남은 수는 직접 고쳐야 해요</span></div>
+    {% endif %}
+  </div>
+  <ul class="pills">{% for s in g.pills %}
+    <li id="supp-{{ s.id }}" class="pill st-{{ s.state }}">
+      <div class="pname"><b>{{ s.name }}</b>{% if s.brand %}<span class="meta">{{ s.brand }}</span>{% endif %}
+        <span class="meta">한 번에 {{ '%g'|format(s.per_dose) }}{{ s.unit }}</span>
+        {% if s.timing %}<span class="when">{{ s.timing }}</span>{% endif %}
+        {% set am = nut.get(s.id) %}{% if am %}<span class="ncomp">{% for k in SUPP_KEYS if k in am %}{{ NUT[k].name }} {{ fmt(am[k]) }}{{ NUT[k].unit.split(' ')[0] }}{{ ', ' if not loop.last }}{% endfor %}</span>
+        {% else %}<span class="meta ncomp-none">성분 안 넣음</span>{% endif %}</div>
+      <div class="pcount">
+        {% if s.remaining is none %}<span class="num unk">모름</span>
+        {% else %}<span class="num">{{ '%g'|format(s.remaining) }}</span><span class="meta">{{ s.unit }}</span>{% endif %}
+      </div>
+      {% set pct = 0 if s.days is none else [100, (100 * s.days / 60)|round|int]|min %}
+      <div class="gauge{{ ' unk' if s.remaining is none }}" role="img" aria-label="{{ '남은 수 모름' if s.remaining is none else '약 %d일분 남음'|format(s.days or 0) }}"><i style="width:{{ pct }}%"></i></div>
+      <div class="pstate">
+        {% if s.state == 'unknown' %}<span class="meta">통에 남은 수를 세어 넣어 주세요</span>
+        {% elif s.state == 'empty' %}<span class="warn">다 떨어짐</span>
+        {% elif s.state == 'low' %}<span class="low">곧 떨어짐 · 약 {{ s.days }}일분</span>
+        {% else %}<span class="meta">약 {{ s.days }}일분 ({{ s.doses }}회)</span>{% endif %}
+      </div>
+      <details{% if edit == s.id %} open{% endif %}><summary>남은 수·고치기</summary>
+        <form method="post" action="/supplements/{{ s.id }}/count" class="sform">
+          {{ count_fields(s.remaining) }}<button type="submit">남은 수 저장</button></form>
+        {% if s.remaining is not none %}<form method="post" action="/supplements/{{ s.id }}/refill" class="sform">
+          <label>새 통 더하기 <input type="number" name="amount" step="any" min="0" inputmode="decimal" placeholder="예: 120" required></label>
+          <button type="submit">더하기</button></form>{% endif %}
+        <form method="post" action="/supplements/{{ s.id }}/edit" class="sform">
+          <label>이름 <input type="text" name="name" value="{{ s.name }}" required maxlength="80"></label>
+          <label>브랜드 <input type="text" name="brand" value="{{ s.brand or '' }}" maxlength="60"></label>
+          <label>한 번에 <input type="number" name="per_dose" step="any" min="0.01" value="{{ '%g'|format(s.per_dose) }}" class="short"></label>
+          <label>단위 <input type="text" name="unit" value="{{ s.unit }}" maxlength="10" class="short"></label>
+          <label class="wide">언제 먹나 <input type="text" name="timing" value="{{ s.timing or '' }}" maxlength="120" placeholder="예: 점심·저녁 식후"></label>
+          {{ habit_select(s.habit_id) }}{{ nutrient_fields(nut.get(s.id)) }}<button type="submit">고치기 저장</button></form>
+        <form method="post" action="/supplements/{{ s.id }}/delete" class="sform" onsubmit="return confirm('{{ s.name }}을(를) 지울까요? 먹은 기록도 함께 지워져요.')">
+          <button type="submit" class="danger">지우기</button></form>
+      </details>
+    </li>{% endfor %}</ul>
+</section>
+{% else %}
+<section><p class="meta">아직 영양제가 없어요. 아래에서 알약을 추가하고, 매일 체크하는 습관에 연결하세요.</p></section>
+{% endfor %}
+
+<section id="add" class="addbox"><h2>영양제 추가</h2>
+  <form method="post" action="/supplements" class="sform">
+    <label>이름 <input type="text" name="name" required maxlength="80" placeholder="예: 비타민 D"></label>
+    <label>브랜드 <input type="text" name="brand" maxlength="60" placeholder="선택"></label>
+    <label>한 번에 <input type="number" name="per_dose" step="any" min="0.01" value="1" class="short"></label>
+    <label>단위 <input type="text" name="unit" value="알" maxlength="10" class="short"></label>
+    {{ count_fields(none) }}
+    <label class="wide">언제 먹나 <input type="text" name="timing" maxlength="120" placeholder="예: 점심·저녁 식후"></label>
+    {{ habit_select(none) }}
+    {{ nutrient_fields(none) }}
+    <button type="submit">추가</button></form>
+  {% if not habit_list %}<p class="meta">연결할 습관이 없어요. <a href="/habits#add">습관</a>에서 먼저 만들 수 있어요.</p>{% endif %}
+</section>
+<style>
+  .sgroup { margin-bottom:14px; padding:0; overflow:hidden; }
+  .ghead { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--card2); flex-wrap:wrap; }
+  .gt { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .gname { font-size:16px; font-weight:700; }
+  .ghead form { margin:0; }
+  .big-chk { padding:7px 16px; border-radius:10px; font-weight:700; }
+  .big-chk.ok { background:#11251a; color:var(--green); border-color:#2a5a35; }
+  .pills { list-style:none; margin:0; padding:0; }
+  .pill { display:grid; grid-template-columns:minmax(0,1.4fr) 110px minmax(120px,1fr) minmax(0,1fr); gap:6px 16px; align-items:center;
+          padding:12px 16px; border-top:1px solid var(--line); }
+  .pill:first-child { border-top:0; }
+  .pname { display:flex; flex-direction:column; min-width:0; }
+  .pname b { font-size:15px; }
+  .pname .when { margin-top:3px; font-size:12.5px; color:var(--ink); padding-left:8px; box-shadow:inset 2px 0 0 var(--accent); }
+  .sform label.wide input { width:220px; }
+  .pcount { display:flex; align-items:baseline; gap:4px; justify-content:flex-end; }
+  .pcount .num { font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .pcount .num.unk { font-size:15px; font-weight:600; color:var(--muted); border:1px dashed var(--line); border-radius:6px; padding:1px 8px; }
+  .gauge { height:10px; border-radius:99px; background:var(--card2); overflow:hidden; }
+  .gauge i { display:block; height:100%; background:var(--green); border-radius:99px; }
+  .st-low .gauge i { background:var(--yellow); }
+  .st-empty .gauge { outline:1px solid #5a2a2a; }
+  .gauge.unk { background:repeating-linear-gradient(135deg, var(--card2) 0 6px, transparent 6px 12px); outline:1px dashed var(--line); }
+  .low { color:var(--yellow); }
+  .st-empty .pcount .num { color:var(--red); }
+  .pill details { grid-column:1/-1; }
+  .sform { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end; margin-top:8px; }
+  .sform label { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--muted); }
+  .sform label.chk { flex-direction:row; align-items:center; gap:4px; color:var(--ink); font-size:13px; padding-bottom:6px; }
+  .sform input.short { width:72px; }
+  .sform input[type=number]:not(.short) { width:110px; }
+  .danger { color:var(--red); }
+  .ncomp { margin-top:3px; font-size:12.5px; color:var(--purple); line-height:1.5; }
+  .ncomp-none { font-size:12px; }
+  .nfields { flex:1 1 100%; }
+  .nfields fieldset { border:0; border-top:1px solid var(--line); margin:8px 0 0; padding:8px 0 0; display:flex; flex-wrap:wrap; gap:8px 12px; }
+  .nfields legend { font-size:12px; color:var(--faint); padding:0 6px 0 0; }
+  .nfields label .u { color:var(--faint); }
+  .sform .nfields input[type=number] { width:96px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  .addbox { margin-top:14px; }
+  @media (max-width:700px) {
+    .pill { grid-template-columns:minmax(0,1fr) auto; }
+    .pill .gauge { grid-column:1/-1; }
+    .pill .pstate { grid-column:1/-1; }
+  }
+</style>
+<script>
+  /* '모름'을 고르면 남은 수 칸을 비우고, 숫자를 넣으면 '모름'을 푼다 */
+  document.querySelectorAll('form').forEach(f => {
+    const n = f.querySelector('input[name=remaining]'), u = f.querySelector('input[name=unknown]');
+    if (!n || !u) return;
+    u.addEventListener('change', () => { if (u.checked) n.value = ''; });
+    n.addEventListener('input', () => { if (n.value !== '') u.checked = false; });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}사진 분석 확인 — ai-os{% endblock %}
+{% block crumb %}생활 › <a href="/diet?date={{ day }}">식단</a> › <b>사진 분석</b>{% endblock %}
+{% block body %}
+<div class="head"><div><h1>사진에서 찾은 음식</h1></div>
+  <span class="meta">사진은 이미 지웠어요. 맞는지 보고 고친 뒤 저장하세요.</span></div>
+{% if error %}<div class="banner">{{ error }}</div>
+  <p><a href="/diet?date={{ day }}#add">돌아가서 다시 찍거나 직접 넣기</a></p>
+{% elif not items %}<div class="banner">음식을 찾지 못했어요. 더 가까이서 다시 찍거나 직접 넣어 주세요.</div>
+  <p><a href="/diet?date={{ day }}#add">식사 넣기로 돌아가기</a></p>
+{% else %}
+<form method="post" action="/diet/photo/save" class="pform">
+  <input type="hidden" name="date" value="{{ day }}"><input type="hidden" name="n" value="{{ items|length }}">
+  <label class="pm">끼니 <select name="meal">{% for m in MEALS %}<option value="{{ m }}"{% if m == meal %} selected{% endif %}>{{ MEAL_KO[m] }}</option>{% endfor %}</select></label>
+  <ul class="pitems">{% for it in items %}{% set i = loop.index0 %}
+    <li class="{{ 'nomatch' if not it.food }}">
+      <label class="use"><input type="checkbox" name="use{{ i }}" value="1"{% if it.food or it.est %} checked{% endif %} aria-label="{{ it.name }} 저장"></label>
+      <div class="pbody">
+        <div class="pname">사진: <b>{{ it.name }}</b>{% if it.confidence is number %} <span class="meta">확신 {{ (it.confidence * 100)|round|int }}%</span>{% endif %}</div>
+        <label>영양표 음식 <input type="text" name="food_name{{ i }}" list="food-list" value="{{ it.food.name_ko if it.food else '' }}" placeholder="{{ (it.candidates[0].name_ko ~ ' 등') if it.candidates else '이름으로 찾기' }}" autocomplete="off" maxlength="60"></label>
+        {% if not it.food %}<p class="meta">영양표에 같은 이름이 없어요.{% if it.candidates %} 비슷한 것: {% for f in it.candidates %}<button type="button" class="pick" data-i="{{ i }}" data-name="{{ f.name_ko }}">{{ f.name_ko }}</button>{% endfor %}{% endif %}</p>{% endif %}
+        {% if it.est %}<fieldset class="est" data-i="{{ i }}">
+          <legend><label><input type="checkbox" name="est_use{{ i }}" value="1" checked> Claude 추정값으로 넣기</label></legend>
+          <input type="hidden" name="pname{{ i }}" value="{{ it.name }}">{% if it.liquid %}<input type="hidden" name="liquid{{ i }}" value="1">{% endif %}
+          <p class="meta">위 칸이 비어 있으면 '{{ it.name }}'을(를) 이 값으로 개인 음식에 넣어요. 근사값이라 고쳐도 돼요.</p>
+          <div class="estrow">
+            <label>kcal <input type="number" name="est_kcal{{ i }}" value="{{ '%g'|format(it.est.kcal) }}" min="0" max="1000" step="any" inputmode="decimal"></label>
+            <label>탄수화물 g <input type="number" name="est_carb{{ i }}" value="{{ '%g'|format(it.est.carb) }}" min="0" max="100" step="any" inputmode="decimal"></label>
+            <label>단백질 g <input type="number" name="est_protein{{ i }}" value="{{ '%g'|format(it.est.protein) }}" min="0" max="100" step="any" inputmode="decimal"></label>
+            <label>지방 g <input type="number" name="est_fat{{ i }}" value="{{ '%g'|format(it.est.fat) }}" min="0" max="100" step="any" inputmode="decimal"></label>
+            <label>당 g <input type="number" name="est_sugar{{ i }}" value="{{ '%g'|format(it.est.sugar) }}" min="0" max="100" step="any" inputmode="decimal"></label>
+          </div>
+          <span class="estunit">100 g당 · 이 양이면 약 <b class="estk">{{ (it.est.kcal * it.grams / 100)|round|int }}</b> kcal</span>
+        </fieldset>{% endif %}
+        <label class="g">양 <input type="number" name="grams{{ i }}" value="{{ it.grams|round|int }}" min="1" max="5000" step="any" inputmode="decimal"> g</label>
+        {% if it.food %}<span class="meta">약 {{ (it.food.kcal * it.grams / 100)|round|int }} kcal</span>{% endif %}
+      </div>
+    </li>{% endfor %}</ul>
+  <button type="submit" class="save">체크한 음식 저장 (먹었음)</button>
+  <a href="/diet?date={{ day }}" class="meta">저장하지 않고 돌아가기</a>
+</form>
+<datalist id="food-list">{% for f in foods %}<option value="{{ f.name_ko }}">{{ f.kcal|round|int }} kcal/100g</option>{% endfor %}</datalist>
+{% endif %}
+<style>
+  .pform { max-width:640px; } .pm { display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+  .pitems li { display:flex; gap:12px; align-items:flex-start; padding:12px 0; }
+  .use input { width:22px; height:22px; margin-top:2px; }
+  .pbody { flex:1; display:flex; flex-direction:column; gap:6px; }
+  .pbody label { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); }
+  .pbody label.g { flex-direction:row; align-items:center; gap:6px; } .pbody label.g input { width:90px; }
+  .pbody input[type=text] { width:100%; }
+  .nomatch .pname b { color:var(--yellow); }
+  .pick { font-size:12.5px; padding:1px 8px; margin:2px 4px 0 0; }
+  .save { margin:12px 12px 0 0; padding:10px 18px; font-weight:700; }
+  .est { margin:2px 0; padding:10px 12px 12px; border:1px solid var(--line); border-left:3px solid var(--yellow); border-radius:var(--r-ctl); background:var(--card2); }
+  .est legend { padding:0 4px; } .est legend label { flex-direction:row; align-items:center; gap:6px; color:var(--ink); font-size:13.5px; }
+  .est .meta { margin:0 0 8px; }
+  .estrow { display:flex; flex-wrap:wrap; gap:8px 10px; }
+  .estrow label { flex:0 1 92px; } .estrow input { width:100%; }
+  .estunit { display:block; margin-top:8px; font-size:12.5px; color:var(--muted); } .estunit b { color:var(--ink); }
+  .est.off .estrow, .est.off .estunit { opacity:.45; }
+</style>
+<script>
+document.querySelectorAll('.pick').forEach(b => b.addEventListener('click', () => {
+  const i = b.dataset.i; document.querySelector(`[name=food_name${i}]`).value = b.dataset.name;
+  document.querySelector(`[name=use${i}]`).checked = true;
+  const u = document.querySelector(`[name=est_use${i}]`); if (u) { u.checked = false; u.dispatchEvent(new Event('change')); }
+}));
+// 추정값: 끄면 흐리게, kcal·양을 바꾸면 이 양의 칼로리를 다시 보여 준다
+document.querySelectorAll('.est').forEach(fs => {
+  const i = fs.dataset.i, u = fs.querySelector(`[name=est_use${i}]`), k = fs.querySelector(`[name=est_kcal${i}]`),
+        g = document.querySelector(`[name=grams${i}]`), out = fs.querySelector('.estk');
+  const upd = () => { fs.classList.toggle('off', !u.checked); out.textContent = Math.round((+k.value || 0) * (+g.value || 0) / 100); };
+  [u, k, g].forEach(el => el.addEventListener('input', upd)); u.addEventListener('change', upd);
+});
+</script>
+{% endblock %}

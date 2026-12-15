@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}인사 — ai-os{% endblock %}
+{% block crumb %}일 › <b>인사</b>{% endblock %}
+{% block body %}
+<div class="head"><div><div class="eyebrow">HELLO</div><h1>인사</h1></div></div>
+<section class="wide"><p>{% if hello.data %}마지막 인사: {{ hello.data.said_at }}{% else %}아직 인사 전이에요.{% endif %}</p></section>
+{% endblock %}

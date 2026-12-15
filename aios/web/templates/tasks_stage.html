@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "_tasks.html" as T with context %}
+{% block title %}{{ TASK_KO[stage] }} — 할 일 — ai-os{% endblock %}
+{% block crumb %}일 › <a href="/tasks">할 일</a> › <b>{{ TASK_KO[stage] }}</b>{% endblock %}
+{% block head %}{{ T.style() }}<style>
+  .list { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; align-items:start; }
+  @media (max-width:700px) { .list { grid-template-columns:minmax(0,1fr); } }
+  .list .card { margin:0; }
+  .desc { color:var(--muted); margin:0 0 14px; }
+</style>{% endblock %}
+{% block body %}
+<div class="head"><div><div class="eyebrow">TASKS · {{ stage|upper }}</div><h1>{{ TASK_KO[stage] }} <span class="meta" style="font-size:16px">{{ items|length }}</span></h1></div></div>
+{{ T.tabs(stage, f.query) }}
+{{ T.filterbar(f, '/tasks/' ~ stage) }}
+<p class="desc">{{ STATUS_DESC[stage] }}</p>
+{% if stage != 'done' %}
+<form class="add" method="post" action="/tasks">
+  <input type="hidden" name="status" value="{{ stage }}"><input type="hidden" name="back" value="/tasks/{{ stage }}{{ f.query }}">
+  <input type="text" name="title" required placeholder="{{ TASK_KO[stage] }}에 새 할 일" aria-label="새 할 일">
+  {{ T.add_fields(f) }}
+  <input type="date" name="due" aria-label="마감">
+  <button type="submit">추가</button>
+</form>
+{% endif %}
+{% if stage == 'done' %}
+<div id="stage-done">{% for g in done.groups %}
+  {% if g.fold %}<details class="dgroup fold"><summary>{{ T.chip(g.area) }} <span class="nw">메일 처리 <b>{{ g['items']|length }}</b>건</span></summary>
+    <div class="list">{% for t in g['items'] %}{{ T.card(t, stage, "/tasks/done" ~ f.query) }}{% endfor %}</div></details>
+  {% else %}<div class="dgroup"><div class="dhead">{{ T.chip(g.area) }} <span class="meta">{{ g['items']|length }}</span></div>
+    <div class="list">{% for t in g['items'] %}{{ T.card(t, stage, "/tasks/done" ~ f.query) }}{% endfor %}</div></div>{% endif %}
+{% else %}<p class="meta">없음</p>{% endfor %}</div>
+{% else %}
+<div class="list" id="stage-{{ stage }}">
+  {% for t in items %}{{ T.card(t, stage, "/tasks/" ~ stage ~ f.query) }}{% else %}<p class="meta">없음</p>{% endfor %}
+</div>
+{% endif %}
+{{ T.open_target() }}
+{% endblock %}

@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}체중 — ai-os{% endblock %}
+{% block crumb %}생활 › <b>체중</b>{% endblock %}
+{% block body %}
+{# 배치: 스플릿 대시보드 — 왼쪽 그래프(마지막 점에 값 직접 표시), 오른쪽 요약 장부, 아래 기록 표 #}
+<div class="head wh-head">
+  <div><h1>체중</h1></div>
+  <form method="post" action="/weight" class="wadd" aria-label="체중 기록">
+    <input type="hidden" name="days" value="{{ days }}">{% if view != 'both' %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
+    <span class="slotpick" role="radiogroup" aria-label="아침·저녁">{% for s in ('am', 'pm') %}<label><input type="radio" name="slot" value="{{ s }}" {{ 'checked' if s == slot }}><span>{{ SLOT_KO[s] }}</span></label>{% endfor %}</span>
+    <input type="date" name="date" value="{{ today }}" min="{{ min_day }}" max="{{ today }}" aria-label="날짜">
+    <span class="kgin"><input type="number" name="kg" min="20" max="400" step="0.1" inputmode="decimal" placeholder="00.0" required aria-label="체중 kg"><i>kg</i></span>
+    <button type="submit">기록</button>
+  </form>
+  <nav class="seg wrange" aria-label="기간">{% for d, name in RANGES %}<a href="/weight?days={{ d }}{{ '&view=' ~ view if view != 'both' }}" class="{{ 'on' if d == days }}">{{ name }}</a>{% endfor %}</nav>
+</div>
+{% if error %}<div class="banner">{{ error }}</div>{% endif %}
+
+<div class="wsplit">
+  <section class="wplot" aria-label="체중 그래프">
+    <div class="wtoday" aria-label="오늘 체중">
+      {% for s in ('am', 'pm') %}{% set r = day[s] %}
+      <div class="wslot {{ s }}"><span class="lbl"><i class="sw {{ s }}"></i>오늘 {{ SLOT_KO[s] }}</span>
+        {% if r %}<span class="val"><b>{{ '%.1f'|format(r.kg) }}</b><span class="u">kg</span></span>{% else %}<em>아직 안 잼</em>{% endif %}</div>
+      {% endfor %}
+      <div class="wslot gap"><span class="lbl">저녁 − 아침</span>
+        {% if day.diff is not none %}<span class="val"><b>{{ '%+.1f'|format(day.diff) if day.diff else '0' }}</b><span class="u">kg</span></span>{% else %}<em>둘 다 재면 보여요</em>{% endif %}</div>
+    </div>
+    <nav class="seg wview" aria-label="그래프에 보일 선">{% for v, name in (('both', '아침·저녁'), ('am', '아침만'), ('pm', '저녁만')) %}<a href="/weight?days={{ days }}{{ '&view=' ~ v if v != 'both' }}" class="{{ 'on' if v == view }}">{{ name }}</a>{% endfor %}</nav>
+    {% if chart %}
+    <svg viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="체중 추이 {{ chart.first }}부터 {{ chart.last }}까지{% for ln in chart.lines %}, {{ ln.name }} 마지막 {{ '%g'|format(ln.last.kg) }} kg{% endfor %}">
+      {% for t in chart.ticks %}<line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ t.y }}" y2="{{ t.y }}" class="grid"/>
+        <text x="{{ chart.left - 8 }}" y="{{ t.y + 4 }}" class="ax" text-anchor="end">{{ '%.1f'|format(t.kg) }}</text>{% endfor %}
+      {% for t in chart.xticks %}<text x="{{ t.x }}" y="{{ chart.h - 8 }}" class="ax" text-anchor="{{ 'start' if loop.first else 'end' if loop.last else 'middle' }}">{{ t.label }}</text>{% endfor %}
+      {% if chart.target_y is not none %}<line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.target_y }}" y2="{{ chart.target_y }}" class="tgt"/>
+        <text x="{{ chart.left + 6 }}" y="{{ chart.target_y - 6 }}" class="ax tgtl">목표 {{ '%g'|format(st.target) }}</text>{% endif %}
+      {% for ln in chart.lines %}{% set many = ln.pts|length > 60 %}
+      <g class="series {{ ln.key }}">
+        {% if ln.pts|length > 1 %}<polyline points="{{ ln.path }}" class="ln"/>{% endif %}
+        {% for p in ln.pts %}<g class="pt" tabindex="0"><circle cx="{{ p.x }}" cy="{{ p.y }}" r="10" class="hit"><title>{{ p.date }} {{ ln.name }} · {{ '%g'|format(p.kg) }} kg</title></circle>
+          {% if ln.key == 'pm' %}<rect x="{{ p.x - (2 if many else 3) }}" y="{{ p.y - (2 if many else 3) }}" width="{{ 4 if many else 6 }}" height="{{ 4 if many else 6 }}" class="dot"/>{% else %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 2 if many else 3 }}" class="dot"/>{% endif %}</g>{% endfor %}
+      </g>{% endfor %}
+      {% if chart.ma_path %}<polyline points="{{ chart.ma_path }}" class="ma"/>{% endif %}
+      {% for ln in chart.lines %}{% set last = ln.last %}
+      {% if ln.key == 'pm' %}<rect x="{{ last.x - 5 }}" y="{{ last.y - 5 }}" width="10" height="10" class="lastdot {{ ln.key }}"/>{% else %}<circle cx="{{ last.x }}" cy="{{ last.y }}" r="5.5" class="lastdot {{ ln.key }}"/>{% endif %}
+      <text x="{{ last.x - 10 }}" y="{{ last.y + ln.label_dy }}" class="lastl" text-anchor="end">{{ ln.name if chart.lines|length > 1 }} {{ '%.1f'|format(last.kg) }}</text>{% endfor %}
+    </svg>
+    <p class="legend meta">{% for ln in chart.lines %}<span class="k {{ ln.key }}"></span>{{ ln.name }}{% endfor %}{% if chart.ma_path %} <span class="k ma"></span>7일 평균{% endif %}{% if chart.target_y is not none %} <span class="k tg"></span>목표{% endif %}</p>
+    {% elif series %}<p class="wempty">기록이 하나 있어요. 두 번째 기록부터 선으로 이어져요.</p>
+    {% else %}<p class="wempty">이 기간에 체중 기록이 없어요. 위 칸에 오늘 체중을 넣으면 그래프가 시작돼요.{% if days and days < 365 %} <a href="/weight?days=0">전체 기간 보기</a>{% endif %}</p>{% endif %}
+  </section>
+
+  <section class="wsum" aria-label="기간 요약">
+    {% if st %}
+    <p class="meta basis">{{ '아침 값 기준 (아침이 없는 날은 저녁)' if view == 'both' else SLOT_KO[view] ~ ' 값 기준' }}</p>
+    <dl class="ledger">
+      <div><dt>기간 변화</dt><dd class="{{ 'dn' if st.change < 0 else 'up' if st.change > 0 }}">{{ '%+.1f'|format(st.change) }} kg<small>{{ st.first_date[5:].replace('-', '/') }}부터</small></dd></div>
+      <div><dt>주당 추세</dt><dd>{% if st.slope is not none %}{{ '%+.2f'|format(st.slope) }} kg<small>기록 {{ st.n }}개의 직선 추세</small>{% else %}–<small>7일 넘게 3번 이상 재면 보여요</small>{% endif %}</dd></div>
+      <div><dt>최저</dt><dd>{{ '%.1f'|format(st.min) }} kg<small>{{ st.min_date[5:].replace('-', '/') }}</small></dd></div>
+      <div><dt>최고</dt><dd>{{ '%.1f'|format(st.max) }} kg<small>{{ st.max_date[5:].replace('-', '/') }}</small></dd></div>
+      <div><dt>평균</dt><dd>{{ '%.1f'|format(st.avg) }} kg</dd></div>
+    </dl>
+    {% if st.bmi %}{% set b = st.bmi %}
+    <div class="bmi">
+      <p><span>BMI</span> <b>{{ b.value }}</b> <em>{{ b.band }}</em></p>
+      <div class="bbar" role="img" aria-label="BMI {{ b.value }}, {{ b.band }}"><i class="z1"></i><i class="z2"></i><i class="z3"></i><i class="z4"></i><s style="left:{{ b.pos }}%"></s></div>
+      <p class="meta">정상 범위 {{ b.normal_lo }}–{{ b.normal_hi }} kg (대한비만학회 기준)</p>
+    </div>
+    {% elif not has_height %}<p class="meta bmi"><a href="/profile">프로필에 키를 넣으면</a> BMI가 보여요.</p>{% endif %}
+    <div class="goal">
+      {% if st.target %}
+        <p><span>목표</span> <b>{{ '%g'|format(st.target) }} kg</b></p>
+        {% if st.to_target == 0 %}<p class="meta">목표에 닿았어요.</p>
+        {% else %}<p class="meta">{{ '%.1f'|format(st.to_target|abs) }} kg {{ '빼면' if st.to_target < 0 else '늘리면' }} 닿아요.
+          {% if st.eta %}지금 추세라면 {{ st.eta[:4] }}년 {{ st.eta[5:7]|int }}월 {{ st.eta[8:]|int }}일쯤.{% elif st.slope is not none %}지금 추세는 목표와 반대 방향이에요.{% endif %}</p>
+          {% if st.need_per_week is not none %}<p class="meta">{{ st.target_date }}까지 가려면 주당 {{ '%+.2f'|format(st.need_per_week) }} kg{% if st.need_per_week < -1 %} — 주 1 kg보다 빨라 무리가 될 수 있어요{% endif %}.</p>{% endif %}
+        {% endif %}
+      {% else %}<p class="meta"><a href="/profile?edit=1#f-target_kg">프로필 상세 입력</a>에서 목표 체중을 정하면 남은 양과 예상 날짜가 보여요.</p>{% endif %}
+    </div>
+    {% else %}<p class="meta">기록이 생기면 기간 변화·추세·최저·최고가 여기에 정리돼요.</p>{% endif %}
+  </section>
+</div>
+
+<section id="records" class="wrec" aria-label="기록">
+  <h3>기록 <span class="meta">최근 {{ table|length }}일 · 같은 칸에 다시 넣으면 바뀌어요 (지난 30일까지) · 앞 날과 = 같은 칸끼리(아침 우선)</span></h3>
+  {% if table %}
+  <table class="wt"><thead><tr><th>날짜</th><th class="n">아침</th><th class="n">저녁</th><th class="n">저녁 − 아침</th><th class="n">앞 날과</th></tr></thead><tbody>
+  {% for r in table %}<tr>
+    <td>{{ r.date }}</td>
+    {% for s in ('am', 'pm') %}{% set v = r[s] %}<td class="n v">{% if v %}{{ '%.1f'|format(v.kg) }}<form method="post" action="/weight/{{ v.id }}/delete"><button type="submit" class="del" aria-label="{{ r.date }} {{ SLOT_KO[s] }} {{ v.kg }} kg 기록 지우기" title="지우기">×</button></form>{% else %}<span class="none">–</span>{% endif %}</td>{% endfor %}
+    <td class="n">{% if r.gap is none %}–{% elif r.gap == 0 %}0{% else %}{{ '%+.1f'|format(r.gap) }}{% endif %}</td>
+    <td class="n {{ 'dn' if r.diff and r.diff < 0 else 'up' if r.diff and r.diff > 0 }}">{% if r.diff is none %}–{% elif r.diff == 0 %}0{% else %}{{ '%+.1f'|format(r.diff) }}{% endif %}</td>
+  </tr>{% endfor %}</tbody></table>
+  {% else %}<p class="meta">아직 체중 기록이 없어요.</p>{% endif %}
+</section>
+
+<style>
+  .wh-head { align-items:center; }
+  .wadd { display:flex; gap:6px; align-items:center; margin:0; }
+  .wadd input[type=date] { width:150px; padding:6px 8px; }
+  .kgin { position:relative; display:inline-flex; align-items:center; }
+  .kgin input { width:96px; padding:6px 30px 6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink);
+    font:inherit; font-variant-numeric:tabular-nums; }
+  .kgin i { position:absolute; right:10px; font-style:normal; color:var(--faint); font-size:12px; pointer-events:none; }
+  .wadd button { margin:0; white-space:nowrap; }
+  .wrange { margin-left:auto; }
+  .wsplit { display:grid; grid-template-columns:minmax(0, 1fr) 280px; gap:14px; align-items:start; }
+  .wplot { padding:16px 18px 10px; }
+  .wtoday { display:flex; gap:28px; align-items:flex-end; flex-wrap:wrap; margin-bottom:10px; }
+  .wslot { display:flex; flex-direction:column; gap:2px; min-width:96px; }
+  .wslot .lbl { color:var(--muted); font-size:12.5px; display:flex; align-items:center; gap:6px; }
+  .wslot b { font-size:38px; line-height:1; font-weight:800; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+  .wslot .u { color:var(--muted); font-size:14px; margin-left:4px; }
+  .wslot .val { display:flex; align-items:baseline; }
+  .wslot em { font-style:normal; color:var(--faint); font-size:15px; padding:10px 0 6px; }
+  .wslot.gap b { font-size:24px; color:var(--ink); } .wslot.gap { padding-left:20px; border-left:1px solid var(--line); }
+  .sw { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--blue); } .sw.pm { border-radius:2px; background:var(--accent); }
+  .wview { margin:0 0 6px; } .basis { margin:4px 0 2px; }
+  .slotpick { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .slotpick label { margin:0; cursor:pointer; } .slotpick input { position:absolute; opacity:0; pointer-events:none; }
+  .slotpick span { display:block; padding:6px 10px; font-size:13px; color:var(--muted); }
+  .slotpick input:checked + span { background:var(--card2); color:var(--ink); font-weight:700; }
+  .slotpick input:focus-visible + span { outline:2px solid var(--accent); outline-offset:-2px; }
+  .wplot svg { width:100%; height:auto; display:block; overflow:visible; }
+  .grid { stroke:var(--line); stroke-width:1; vector-effect:non-scaling-stroke; }
+  .ax { fill:var(--faint); font-size:11px; font-variant-numeric:tabular-nums; }
+  .tgt { stroke:var(--muted); stroke-dasharray:5 5; stroke-width:1; opacity:.8; vector-effect:non-scaling-stroke; }
+  .tgtl { fill:var(--muted); }
+  .ln { fill:none; stroke:var(--blue); stroke-width:2; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
+  .series.pm .ln { stroke:var(--accent); } .series.pm .pt .dot { fill:var(--accent); }
+  .ma { fill:none; stroke:var(--ink); stroke-width:2.25; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+  .pt .dot { fill:var(--blue); stroke:var(--card); stroke-width:1.5; } .pt .hit { fill:transparent; }
+  .pt { outline:none; } .pt:hover .dot, .pt:focus .dot { fill:var(--ink); }
+  .lastdot { fill:var(--blue); stroke:var(--card); stroke-width:2.5; } .lastdot.pm { fill:var(--accent); }
+  .lastl { fill:var(--ink); font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; paint-order:stroke; stroke:var(--card); stroke-width:4px; }
+  .legend { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:6px 0 0; }
+  .legend .k { display:inline-block; width:16px; height:0; border-top:2px solid; margin-left:8px; } .legend .k:first-child { margin-left:0; }
+  .legend .k.am, .legend .k.all { border-color:var(--blue); } .legend .k.pm { border-color:var(--accent); } .legend .k.ma { border-color:var(--ink); } .legend .k.tg { border-top:1px dashed var(--muted); }
+  .wempty { color:var(--muted); margin:28px 0 30px; }
+
+  .wsum { padding:6px 16px 14px; }
+  .ledger { margin:0; }
+  .ledger div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .ledger div:first-child { border-top:0; }
+  .ledger dt { color:var(--muted); font-size:13px; }
+  .ledger dd { margin:0; text-align:right; font-weight:700; font-size:15px; font-variant-numeric:tabular-nums; }
+  .ledger dd small { display:block; font-weight:400; font-size:11.5px; color:var(--faint); }
+  .dn { color:var(--green); } .up { color:var(--yellow); }
+  .bmi, .goal { border-top:1px solid var(--line); padding-top:12px; margin-top:2px; }
+  .bmi p, .goal p { margin:0 0 6px; }
+  .bmi span, .goal span { color:var(--muted); font-size:13px; } .bmi b, .goal b { font-size:18px; font-variant-numeric:tabular-nums; }
+  .bmi em { font-style:normal; color:var(--ink); font-size:13px; margin-left:4px; }
+  .bbar { position:relative; display:flex; height:6px; border-radius:3px; overflow:visible; margin:8px 0 8px; }
+  .bbar i { height:100%; } .bbar i:first-child { border-radius:3px 0 0 3px; } .bbar i:nth-child(4) { border-radius:0 3px 3px 0; }
+  /* 15~35 → 0~100 %: 저체중 ~18.5, 정상 ~23, 전단계 ~25, 비만 25~ */
+  .bbar .z1 { width:17.5%; background:var(--blue); opacity:.5; } .bbar .z2 { width:22.5%; background:var(--green); opacity:.7; }
+  .bbar .z3 { width:10%; background:var(--yellow); opacity:.7; } .bbar .z4 { width:50%; background:var(--red); opacity:.55; }
+  .bbar s { position:absolute; top:-4px; width:3px; height:14px; margin-left:-1.5px; background:var(--ink); border-radius:2px; text-decoration:none; }
+
+  .wrec { margin-top:14px; }
+  .wrec h3 { margin:0 0 8px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; } .wrec h3 .meta { font-weight:400; }
+  .wt { border-collapse:collapse; width:100%; max-width:560px; }
+  .wt th { text-align:left; color:var(--faint); font-weight:600; font-size:12px; padding:4px 0; }
+  .wt td { padding:6px 0; border-top:1px solid var(--line); font-size:13.5px; font-variant-numeric:tabular-nums; }
+  .wt .n { text-align:right; padding-right:18px; } .wt form { margin:0; display:inline; } .wt .none { color:var(--faint); }
+  .wt th.n { text-align:right; padding-right:18px; }
+  .del { margin:0; background:none; color:var(--red); font-size:12px; font-weight:500; padding:2px 6px; }
+  @media (max-width:900px) {
+    .wsplit { grid-template-columns:minmax(0, 1fr); }
+    .wrange { margin-left:0; overflow-x:auto; max-width:100%; }
+    .wslot b { font-size:30px; } .wtoday { gap:18px; } .wadd { flex-wrap:wrap; }
+    .wslot.gap { padding-left:0; border-left:0; flex-basis:100%; flex-direction:row; align-items:baseline; gap:10px; }
+  }
+</style>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "_tasks.html" as T with context %}
+{% block title %}할 일 — ai-os{% endblock %}
+{% block crumb %}일 › <b>할 일</b>{% endblock %}
+{% block head %}{{ T.style() }}<style>
+  .kanban { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; align-items:start; }
+  @media (max-width:1000px) { .kanban { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:600px) { .kanban { grid-template-columns:1fr; } .head .meta { display:none; } }
+  .col h2 .big { font-size:15px; } .col h2 a { color:inherit; }
+  .kanban .col h2 { margin-bottom:8px; }
+  .add { margin-bottom:12px; } .filters { margin-bottom:10px; }
+</style>{% endblock %}
+{% block body %}
+<div class="head"><h1 title="답장 필요 메일은 자동으로 들어오고, 메일에 답장하면 자동으로 완료돼요. 단계는 여기서만 바뀌고 메일에는 아무것도 하지 않아요.">할 일</h1>
+  <span class="meta">카드를 누르면 세부 항목·태그·단계 이동이 펼쳐져요</span></div>
+{{ T.filterbar(f, '/tasks') }}
+{% if error %}<div class="banner">{{ error }}</div>{% endif %}
+<form class="add" method="post" action="/tasks"><input type="hidden" name="back" value="/tasks{{ f.query }}">
+  <input type="text" name="title" required placeholder="새 할 일 (예: 썸네일 3개 만들기)" aria-label="새 할 일">
+  {{ T.add_fields(f) }}
+  <input type="date" name="due" aria-label="마감">
+  <button type="submit">추가</button>
+</form>
+<div class="kanban">
+  {% for st in STATUSES %}
+  <section class="col" id="col-{{ st }}"><h2><a href="/tasks/{{ st }}{{ f.query }}" title="{{ TASK_KO[st] }}만 보기">{{ TASK_KO[st] }} ›</a> <span class="big">{{ cols[st]|length }}</span></h2>
+    {% if st == 'done' %}
+    <p class="meta" style="margin:0 0 8px">최근 7일</p>
+    {{ T.done_groups(done, st, "/tasks" ~ f.query) }}
+    {% if done.older %}<a class="meta" href="/tasks/done{{ f.query }}">더 보기 — 그 전 완료 {{ done.older }}건</a>{% endif %}
+    {% else %}
+    {% for t in cols[st] %}{{ T.card(t, st, "/tasks" ~ f.query) }}{% else %}<p class="meta">없음</p>{% endfor %}
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{{ T.open_target() }}
+{% endblock %}

@@ -1,0 +1,8 @@
+{# 개요 카드: missed #}{% set ov = card.data.ov %}
+<section id="missed"><h2><a href="/brief/missed">놓친 일</a> {% if ov.missed %}<span class="alert">{{ ov.missed|length }}</span>{% endif %}<a class="more" href="/brief/missed">자세히</a></h2>
+  <p class="hint xw">마감 지난 일, 그리고 3일 넘게 답장 안 한 메일</p>
+  <ul class="miss">{% for m in ov.missed[:12] %}<li{% if loop.index > 6 %} class="xw"{% endif %} title="{{ m.title }}"><span class="tag">{{ m.account }}</span><span class="t">{{ m.title }}</span><span class="d">{{ m.days }}일째 {{ m.kind }}</span></li>{% else %}<li style="border-left-color:var(--green);display:block" class="meta">없음<span class="xw"> — 마감 지난 일도, 3일 넘게 답장 안 한 메일도 없어요</span></li>{% endfor %}</ul>
+  {% if ov.missed %}<p class="hint xw" style="margin-top:8px">'마감 지남'은 할 일 마감일이 지난 날수, '답장 안 함'은 메일을 받은 뒤 지난 날수예요</p>{% endif %}
+  {% if ov.missed|length > 6 %}<a href="/tasks" class="meta nw">나머지 {{ ov.missed|length - 6 }}건 →</a>{% endif %}
+  {% if ov.missed|length > 12 %}<a href="/tasks" class="meta xw">나머지 {{ ov.missed|length - 12 }}건 →</a>{% endif %}
+</section>

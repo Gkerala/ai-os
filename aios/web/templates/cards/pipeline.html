@@ -1,0 +1,10 @@
+{# 개요 카드: pipeline #}{% set ov = card.data.ov %}
+<section id="pipeline"><h2><a href="/tasks/stats#pipeline">진행 단계</a> {% if ov.pipeline_review %}<span class="alert">검토 {{ ov.pipeline_review }}</span>{% endif %}<a class="more" href="/tasks/stats#pipeline">자세히</a></h2>
+  <p class="hint xw">요청 → 진행 → 검토 → 완료. 누르면 그 단계만 봐요</p>
+  {% set pmax = [ov.pipeline.values()|max, 1]|max %}
+  {% for key, icon, color in [("todo", "", "var(--blue)"), ("doing", "", "var(--purple)"), ("review", "", "var(--red)"), ("done", "", "var(--green)")] %}
+  <a class="row" href="/tasks/{{ key }}" style="color:inherit"><span style="color:{{ color }}">{{ icon }}</span><span>{{ TASK_KO[key] }}</span>
+    <span class="bar"><i style="width:{{ (100 * ov.pipeline[key] / pmax)|round }}%;background:{{ color }}"></i></span><span class="num"{% if key == 'review' and ov.pipeline[key] %} style="color:var(--red)"{% endif %}>{{ ov.pipeline[key] }}</span>
+    <span class="rdesc xw">{{ STATUS_DESC[key].split('.')[0] }}</span></a>
+  {% endfor %}
+</section>

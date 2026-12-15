@@ -1,0 +1,14 @@
+# 개인 데이터·비밀값 (메일, 토큰, 계정)
+data/
+secrets/
+logs/
+config/accounts.json
+config/settings.json
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+evals/last_result.json
+evals/last_decisions_result.json

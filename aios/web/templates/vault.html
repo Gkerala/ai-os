@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}보관함 — ai-os{% endblock %}
+{% block crumb %}기록 › <b>보관함</b>{% endblock %}
+{% block head %}<style>
+  .vault { display:grid; grid-template-columns:220px minmax(0,1fr); gap:14px; align-items:start; }
+  @media (max-width:900px) { .vault { grid-template-columns:1fr; } }
+  .fl a { display:flex; justify-content:space-between; padding:6px 8px; border-radius:7px; color:var(--muted); }
+  .fl a.on, .fl a:hover { background:var(--card2); color:var(--ink); text-decoration:none; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; } .chips a { font-size:12px; padding:2px 9px; border-radius:7px; background:var(--card2); border:1px solid var(--line); color:var(--muted); }
+  .chips a.on { border-color:var(--purple); color:var(--ink); }
+  .k-decision { color:var(--red); } .k-memo { color:var(--yellow); } .k-brief { color:var(--blue); }
+</style>{% endblock %}
+{% block body %}
+<div class="head"><div><div class="eyebrow">VAULT</div><h1>보관함</h1></div>
+  <a class="btn" href="/record" style="margin:0">＋ 새 기록</a> <a href="/graph">그래프 뷰 →</a></div>
+<div class="vault">
+  <div style="display:grid;gap:14px">
+    <section><h2>폴더</h2>
+      <div class="fl">
+        <a href="/vault" class="{{ 'on' if not kind and not tag and not q }}"><span>전체</span><span>{{ folders.values()|sum }}</span></a>
+        {% for k, n in folders.items() %}<a href="/vault?kind={{ k }}" class="{{ 'on' if kind == k }}"><span class="k-{{ k }}">■</span><span style="flex:1;margin-left:8px">{{ KIND_KO[k] }}</span><span>{{ n }}</span></a>{% endfor %}
+      </div>
+    </section>
+    <section><h2>태그</h2>
+      <div class="chips">{% for t, n in tags %}<a href="/vault?tag={{ t|urlencode }}" class="{{ 'on' if tag == t }}">#{{ t }} {{ n }}</a>{% else %}<span class="meta">아직 없음 — 기록에 태그를 달면 여기와 그래프에 나와요</span>{% endfor %}</div>
+    </section>
+  </div>
+  <section id="notes"><h2>{% if q %}검색: “{{ q }}”{% elif tag %}#{{ tag }}{% elif kind %}{{ KIND_KO[kind] }}{% else %}노트{% endif %} <span class="big">{{ notes|length }}</span></h2>
+    <ul>{% for r in notes %}
+      <li><a href="/record/{{ r.id }}">{{ r.title }}</a> <span class="tag k-{{ r.kind }}">{{ KIND_KO[r.kind] }}</span>
+        {% for t in r.tags %}<a class="tag" href="/vault?tag={{ t|urlencode }}">#{{ t }}</a>{% endfor %}
+        <div class="meta">{{ r.date }}{% if r.body %} · {{ r.body[:90] }}{% if r.body|length > 90 %}…{% endif %}{% endif %}</div></li>
+    {% else %}<li class="meta">없음</li>{% endfor %}</ul>
+  </section>
+</div>
+{% endblock %}

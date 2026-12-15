@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}브리핑 — ai-os{% endblock %}
+{% block crumb %}일 › <b>브리핑</b>{% endblock %}
+{% block body %}
+<div class="cards">{% for card in cards if card.slot == "top" %}
+{% include card.template %}{% endfor %}
+</div>
+{% for card in cards if card.slot == "brief" %}
+{% include card.template %}{% endfor %}
+{% endblock %}

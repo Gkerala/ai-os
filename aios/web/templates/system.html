@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}시스템 — ai-os{% endblock %}
+{% block crumb %}도구 › <b>시스템</b>{% endblock %}
+{% block head %}
+<style>
+  #sys-page .cards { align-items:start; }
+  .sys-detail { display:grid; gap:9px; font-size:13.5px; }
+  .sys-detail small { display:block; font-size:11px; letter-spacing:.12em; color:var(--faint); font-weight:700; }
+  .drive-gb { margin:-6px 0 4px 94px; font-size:12px; }
+  .proc-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .proc-tools input { width:220px; }
+  .proc-tools button { margin:0; padding:5px 12px; background:var(--card2); color:var(--ink); border:1px solid var(--line); font-weight:500; }
+  .proc-tools button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  .proc-wrap { overflow-x:auto; }
+  .procs { width:100%; border-collapse:collapse; table-layout:fixed; font-size:13px; font-variant-numeric:tabular-nums; min-width:520px; }
+  .procs th { text-align:right; color:var(--faint); font-weight:600; font-size:11.5px; padding:6px 4px; cursor:pointer; user-select:none; white-space:nowrap; width:76px; }
+  .procs th:first-child { text-align:left; width:auto; }
+  .procs th:hover { color:var(--ink); }
+  .procs th .arr { font-size:9px; margin-left:3px; color:var(--accent); }
+  .procs td { padding:5px 4px; border-top:1px solid var(--line); text-align:right; white-space:nowrap; }
+  .procs td:first-child { text-align:left; overflow:hidden; text-overflow:ellipsis; }
+  .procs td.zero { color:var(--faint); }
+  /* ai-os 자신: 표 줄은 왼쪽 선 + 작은 표시 */
+  .procs tr.mine td:first-child { box-shadow:inset 3px 0 0 var(--accent); padding-left:9px; }
+  .procs tr.mine .who { font-size:10.5px; color:var(--accent); margin-right:6px; font-weight:600; }
+  /* ai-os 카드: 막대 하나에 전체(옅게)와 ai-os 몫(진하게)을 겹쳐 그림 */
+  .mine-rows .row.sys { grid-template-columns:22px 52px 1fr auto; }
+  .mine-rows .bar { position:relative; }
+  .mine-rows .bar .all { position:absolute; inset:0 auto 0 0; background:var(--muted); opacity:.45; border-radius:inherit; }
+  .mine-rows .bar .me { position:absolute; inset:0 auto 0 0; background:var(--accent); border-radius:inherit; min-width:0; }
+  .mine-rows .row.sys .num { min-width:150px; text-align:right; font-size:13px; white-space:nowrap; }
+  .mine-rows .num b { color:var(--ink); font-weight:600; } .mine-rows .num span { color:var(--muted); }
+  .mine-note { font-size:12.5px; margin-top:8px; }
+  .procs td.pid, .procs td.mb { color:var(--muted); }
+  @media (max-width:700px) {
+    .proc-tools input { width:100%; }
+    .procs { min-width:0; }
+    .procs th { width:54px; padding:6px 2px; } .procs td { padding:5px 2px; }
+    .procs th[data-k=pid], .procs td.pid, .procs th[data-k=mem_mb], .procs td.mb { display:none; }
+  }
+</style>
+{% endblock %}
+{% block body %}
+<div id="sys-page">
+  <div class="head">
+    <div><div class="eyebrow">SYSTEM</div><h1>시스템 상태</h1></div>
+    <div class="meta" id="sys-at">측정 중…</div>
+  </div>
+
+  <div class="cards">
+    <section><h2>전체 사용률</h2><div id="sys-bars-page"></div></section>
+    <section><h2>세부</h2><div class="sys-detail" id="sys-detail"><div class="meta">측정 중…</div></div></section>
+    <section><h2>ai-os가 쓰는 몫</h2><div class="mine-rows" id="sys-mine"><div class="meta">측정 중…</div></div>
+      <div class="meta mine-note" id="sys-mine-note"></div></section>
+    <section><h2>드라이브 공간</h2><div id="sys-drives"></div></section>
+    <section><h2>측정 방법</h2>
+      <ul class="meta" style="font-size:12.5px;line-height:1.55">
+        <li>디스크는 작업 관리자와 같은 '활성 시간'입니다. 공간 사용량은 왼쪽 드라이브 막대예요.</li>
+        <li>네트워크는 실제 어댑터의 링크 속도 대비 %입니다. WSL·VMware·Tailscale 같은 가상 어댑터는 뺐어요.</li>
+        <li>프로세스별 네트워크 사용량은 Windows가 일반 API로 알려 주지 않아 표에 없습니다.</li>
+        <li>표의 I/O는 디스크·네트워크·기타 입출력을 합친 값입니다.</li>
+        <li>ai-os 몫은 이 웹 서버와 그것이 띄운 프로세스(claude -p, git 등)를 합친 값이고, 아침 브리핑 작업이 돌고 있으면 함께 더합니다. 표에서는 왼쪽 선으로 표시돼요.</li>
+        <li>이 화면을 보고 있을 때만 3초마다 재고, 60초 동안 아무도 안 보면 측정을 멈춥니다. 읽기만 합니다.</li>
+      </ul>
+    </section>
+  </div>
+
+  <section>
+    <h2>프로세스 <span class="big" id="sys-count"></span></h2>
+    <div class="proc-tools">
+      <input type="text" id="sys-q" placeholder="이름 또는 PID로 찾기" aria-label="프로세스 찾기">
+      <button type="button" id="sys-group" aria-pressed="true">이름별로 묶음</button>
+      <span class="meta">열 이름을 누르면 정렬</span>
+    </div>
+    <div class="proc-wrap">
+      <table class="procs">
+        <thead><tr>
+          <th data-k="name"><span class="lbl">이름</span><span class="arr"></span></th>
+          <th data-k="pid"><span class="lbl">PID</span><span class="arr"></span></th>
+          <th data-k="cpu"><span class="lbl">CPU %</span><span class="arr"></span></th>
+          <th data-k="mem_mb"><span class="lbl">메모리 MB</span><span class="arr"></span></th>
+          <th data-k="mem"><span class="lbl">메모리 %</span><span class="arr"></span></th>
+          <th data-k="gpu"><span class="lbl">GPU %</span><span class="arr"></span></th>
+          <th data-k="io_mbs"><span class="lbl">I/O MB/s</span><span class="arr"></span></th>
+        </tr></thead>
+        <tbody id="sys-tbody"><tr><td colspan="7" class="meta">측정 중…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script src="/static/sysmon.js?v={{ VERSION }}"></script>
+{% endblock %}

@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}오늘 — ai-os{% endblock %}
+{% block crumb %}<b>오늘</b>{% endblock %}
+{% block body %}
+{# '오늘' 화면 (디자인 개편 v0.15): 히어로(날짜 + 브리핑 한 문장) → 스플릿[지금 큐 | 흐름] → 브리핑 글 → 진행·채널.
+   데이터는 그대로 모듈 카드(card.data)에서 온다 — 꺼진 모듈은 카드가 없어서 그 줄이 빠진다 (PRD v2 F15) #}
+{% set C = {} %}{% for k in cards %}{% set _ = C.update({k.id: k}) %}{% endfor %}
+{% set b = C.brief.data.b if C.brief else None %}
+{% set ov = (C.completion or C.missed).data.ov if (C.completion or C.missed) else None %}
+{% set missed_list = ov.missed if (ov and C.missed) else [] %}
+{# 놓친 일(마감 지난 메일·3일 넘게 답장/확인 안 한 메일)은 맨 위 빨간 묶음에 한 번만 — 메일 묶음에서는 뺀다(메일 id로) #}
+{% set reply_mails = (b.reply_needed|rejectattr("missed")|list) if b else [] %}{% set act_mails = (b.action_needed|rejectattr("missed")|list) if b else [] %}
+{% set plans = [] %}{% if C.diet %}{% for ml, items in C.diet.data.meals.items() %}{% for x in items %}{% if not x.eaten %}{% set _ = plans.append((ml, x)) %}{% endif %}{% endfor %}{% endfor %}{% endif %}
+{% set hb = C.habits.data["items"] if C.habits else [] %}
+{% set hb_left = hb|rejectattr("done")|list %}{% set hb_done = hb|selectattr("done")|list %}
+{% set events = b.events.today if b else [] %}
+{% set doing = [] %}{% if C.mytasks %}{% for t in C.mytasks.data.open_tasks %}{% if t.status in ("doing", "review") or (t.due and t.due == C.mytasks.data.today) %}{% set _ = doing.append(t) %}{% endif %}{% endfor %}{% endif %}
+{% set WD = ["월", "화", "수", "목", "금", "토", "일"] %}{% set d = today_date %}
+
+<header class="hero">
+  <h1>{{ d.month }}월 {{ d.day }}일 {{ WD[d.weekday()] }}요일</h1>
+  {% set n_reply = b.reply_needed|length if b else 0 %}{% set n_act = b.action_needed|length if b else 0 %}
+  {% set parts = [] %}
+  {% if n_reply %}{% set _ = parts.append("답장할 메일 <b>" ~ n_reply ~ "통</b>") %}{% endif %}
+  {% if n_act %}{% set _ = parts.append("확인할 메일 <b>" ~ n_act ~ "통</b>") %}{% endif %}
+  {% if missed_list %}{% set _ = parts.append("놓친 일 <b>" ~ missed_list|length ~ "건</b>") %}{% endif %}
+  {% if hb_left %}{% set _ = parts.append("남은 습관 <b>" ~ hb_left|length ~ "개</b>") %}{% endif %}
+  <p>{% if parts %}{{ parts|join(", ")|safe }}이 남았어요.{% else %}지금 나를 기다리는 일은 없어요.{% endif %}
+    {%- set timed = events|rejectattr("all_day")|list %}{% if timed %} 다음 일정은 {{ timed[0].start_at[11:16] }} {{ timed[0].title }}.{% endif %}</p>
+</header>
+
+<div class="split">
+  <div class="now-col">
+  <section class="plain" id="now" aria-labelledby="now-h">
+    <h2 id="now-h">지금 <small>나를 기다리는 순서대로</small><a class="more" href="/tasks">할 일 전체</a></h2>
+    <ul class="queue">
+      {# 1) 놓친 일: 빨강 #}
+      {% if C.missed %}<li class="qg" id="missed"><a class="qg-link" href="/brief/missed">놓친 일</a><ul>
+        {% for m in missed_list[:6] %}<li class="q late"><i class="dot"></i><span class="time">놓침</span>
+          <span class="what"><b title="{{ m.title }}">{% if m.id %}<a href="/mail/{{ m.account|urlencode }}/{{ m.id|urlencode }}" style="color:inherit">{{ m.title }}</a>{% else %}{{ m.title }}{% endif %}</b><em>{{ m.days }}일째 {{ m.kind }} · {{ m.account }}</em></span>
+          <span class="act">{% if m.id %}<form method="post" action="/mail/replied"><input type="hidden" name="account" value="{{ m.account }}"><input type="hidden" name="id" value="{{ m.id }}"><input type="hidden" name="back" value="/">
+            <button type="submit" class="btn" title="Gmail은 그대로, ai-os에서만 처리 표시">{{ "확인함" if m.label == "action_needed" else ("답장함" if m.label == "reply_needed" else "처리함") }}</button></form>{% endif %}</span></li>{% endfor %}
+        {% if missed_list|length > 6 %}<li class="q more"><a href="/brief/missed">놓친 일 {{ missed_list|length - 6 }}건 더 보기</a></li>{% endif %}
+      </ul></li>{% endif %}
+      {# 2) 답장·확인 필요 메일: 램프. 처리 표시는 ai-os 안에서만 (Gmail은 그대로) #}
+      {% if C.brief %}{% for gid, glabel, href, list_, act in (("reply", "답장 필요 메일", "/mail?label=reply_needed", reply_mails, False), ("action", "확인 필요 메일", "/mail?label=action_needed", act_mails, True)) %}
+      <li class="qg" id="{{ gid }}"><a class="qg-link" href="{{ href }}">{{ glabel }}</a><ul>
+        {% for m in list_[:6] %}<li class="q lit"><i class="dot"></i><span class="time">메일</span>
+          <span class="what"><b title="{{ m.subject_orig or m.subject }}"><a href="/mail/{{ m.account|urlencode }}/{{ m.id|urlencode }}" style="color:inherit">{{ m.subject or "(제목 없음)" }}</a></b><em>{{ "확인 필요" if act else "답장 필요" }}{% if m.due %} · {{ m.due }}까지{% endif %}{% if m.reason %} · {{ m.reason }}{% endif %}</em></span>
+          <span class="act"><form method="post" action="/mail/replied"><input type="hidden" name="account" value="{{ m.account }}"><input type="hidden" name="id" value="{{ m.id }}"><input type="hidden" name="back" value="/">
+            <button type="submit" class="btn" title="Gmail은 그대로, ai-os에서만 처리 표시">{{ "확인함" if act else "답장함" }}</button></form></span></li>{% endfor %}
+        {% if list_|length > 6 %}<li class="q more"><a href="{{ href }}">메일 {{ list_|length - 6 }}통 더 보기</a></li>{% endif %}
+      </ul></li>{% endfor %}{% endif %}
+      {# 3) 오늘 먹기로 한 식사(계획): 램프, 먹으면 체크 #}
+      {% if C.diet %}<li class="qg" id="diet"><a class="qg-link" href="/diet">오늘 식단</a><ul>
+        {% for ml, x in plans[:4] %}<li class="q lit"><i class="dot"></i><span class="time">{{ C.diet.data.MEAL_KO[ml] }}</span>
+          <span class="what"><b>{{ x.name }}</b><em>식단 계획 · {{ x.kcal|round|int }} kcal</em></span>
+          <span class="act"><form method="post" action="/diet/meals/{{ x.id }}/toggle"><input type="hidden" name="back" value="/"><button type="submit" class="btn" aria-label="{{ x.name }} 먹음">먹었어요</button></form></span></li>{% endfor %}
+        {% if plans|length > 4 %}<li class="q more"><a href="/diet">식단 계획 {{ plans|length - 4 }}개 더 보기</a></li>{% endif %}
+      </ul></li>{% endif %}
+      {# 4) 진행·검토 중이거나 오늘 마감인 할 일: 보통 #}
+      {% if C.mytasks %}<li class="qg" id="mytasks"><a class="qg-link" href="/tasks">진행 중 할 일</a><ul>
+        {% for t in doing[:5] %}{% set it = t['items'] %}<li class="q {{ 'lit' if t.due == C.mytasks.data.today else 'plain' }}"><i class="dot"></i><span class="time">{{ "오늘 마감" if t.due == C.mytasks.data.today else TASK_KO[t.status] }}</span>
+          <span class="what"><a href="/tasks/{{ t.status }}#task-{{ t.id }}"><b>{{ t.title }}</b></a><em>{{ TASK_KO[t.status] }}{% if it %} · 세부 항목 {{ it|selectattr('done')|list|length }} / {{ it|length }}{% endif %}</em></span><span class="act"></span></li>{% endfor %}
+        {% if doing|length > 5 %}<li class="q more"><a href="/tasks">{{ doing|length - 5 }}건 더 보기</a></li>{% endif %}
+      </ul></li>{% endif %}
+    </ul>
+    {% if not (missed_list or reply_mails or act_mails or plans or doing) %}<p class="empty">메일·할 일 중 지금 처리할 것은 없어요. <a href="/tasks">할 일 추가하기</a></p>{% endif %}
+    {% if missed_list %}<p class="later">놓친 일은 <a href="/brief/missed">놓친 일 화면</a>에 모두 있어요.</p>{% endif %}
+    {% if C.mytasks %}{% set rest = C.mytasks.data.open_tasks|length - doing|length %}{% if rest > 0 %}<p class="later">요청 상태인 할 일 {{ rest }}건은 <a href="/tasks">할 일 화면</a>에 있어요.</p>{% endif %}{% endif %}
+  </section>
+
+  {# 습관과 일정은 큐에서 빼서 따로 (v0.36.0, 사용자 요청 "습관과 일정 메인화면에서 분리"): 페어 = 두 칸 나란히, 좁으면 위아래 #}
+  {% if C.habits or C.brief %}<div class="pair">
+    {% if C.habits %}<section class="plain" id="habits" aria-labelledby="habits-h">
+      <h2 id="habits-h">오늘 습관{% if hb %} <small>{{ hb_done|length }} / {{ hb|length }}</small>{% endif %}<a class="more" href="/habits">습관 전체</a></h2>
+      {% if hb %}<ul class="queue">
+        {% for h in hb_left %}<li class="q lit"><i class="dot"></i><span class="time">남음</span>
+          <span class="what"><b>{{ h.title }}</b><em>{% if h.streak %}연속 {{ h.streak }}일 · {% endif %}{% if h.kind != 'check' %}{{ '%g'|format(h.value or 0) }} / {{ '%g'|format(h.target) }}{{ h.unit or '' }}{% else %}오늘 아직{% endif %}</em></span>
+          <span class="act">{% if h.source != 'manual' %}<a class="btn" href="/diet">식단에서</a>
+            {% elif h.kind == 'check' %}<form method="post" action="/habits/{{ h.id }}/log"><input type="hidden" name="back" value="/"><button type="submit" class="btn" aria-pressed="false" aria-label="{{ h.title }} 체크">했어요</button></form>
+            {% else %}<form method="post" action="/habits/{{ h.id }}/log" class="qnum"><input type="hidden" name="back" value="/">
+              <input type="number" name="value" step="any" min="0" inputmode="decimal" value="{{ '%g'|format(h.value) if h.value is not none }}" placeholder="0" aria-label="{{ h.title }} 오늘 값"><button type="submit" class="btn">기록</button></form>{% endif %}</span></li>{% endfor %}
+        {% for h in hb_done %}<li class="q dim"><i class="dot"></i><span class="time">끝남</span><span class="what"><b>{{ h.title }}</b><em>{% if h.streak %}연속 {{ h.streak }}일{% endif %}</em></span>
+          <span class="act">{% if h.source == 'manual' and h.kind == 'check' %}<form method="post" action="/habits/{{ h.id }}/log"><input type="hidden" name="back" value="/"><button type="submit" class="btn ghost" aria-pressed="true" aria-label="{{ h.title }} 체크 해제">되돌리기</button></form>{% endif %}</span></li>{% endfor %}
+      </ul>{% else %}<p class="empty">오늘 할 습관이 없어요. <a href="/habits">습관 추가하기</a></p>{% endif %}
+    </section>{% endif %}
+    {% if C.brief %}<section class="plain" id="events" aria-labelledby="events-h">
+      <h2 id="events-h">오늘 일정{% if events %} <small>{{ events|length }}건</small>{% endif %}<a class="more" href="/calendar">일정 전체</a></h2>
+      {% if events %}<ul class="queue">
+        {% for e in events %}<li class="q plain"><i class="dot"></i><span class="time">{{ "종일" if e.all_day else e.start_at[11:16] }}</span>
+          <span class="what"><b>{{ e.title }}</b><em>{{ e.account }}{% if e.location %} · {{ e.location }}{% endif %}</em></span><span class="act"></span></li>{% endfor %}
+      </ul>{% else %}<p class="empty">오늘 일정이 없어요. <a href="/calendar">일정 추가하기</a></p>{% endif %}
+    </section>{% endif %}
+  </div>{% endif %}
+  </div>
+
+  <div class="flow-col" role="complementary" aria-labelledby="flow-h">
+    <div class="flow-h"><h2 id="flow-h">흐름</h2>
+      <div class="seg">{% for k, v in PERIOD_KO.items() %}<a href="/?period={{ k }}" class="{{ 'on' if period == k }}">{{ v }}</a>{% endfor %}</div></div>
+    <div class="flow">
+      {% for card in cards if card.template == "cards/error.html" %}{% include card.template %}{% endfor %}
+      {% if C.completion %}{% set c = ov.completion %}
+      <div class="f" id="completion"><a class="k" href="/tasks/stats?period={{ ov.period }}">할 일 완료</a><span class="v">{{ c.done }} <small>/ {{ c.done + c.left }}</small></span>
+        <div class="meter" role="img" aria-label="처리율 {{ c.pct }}%"><i style="width:{{ c.pct }}%"></i></div>
+        <span class="s" id="pipeline"><a href="/tasks/stats#pipeline">단계</a> <a href="/tasks/todo">요청 {{ ov.pipeline.todo }}</a> · <a href="/tasks/doing">진행 {{ ov.pipeline.doing }}</a> · <a href="/tasks/review">{% if ov.pipeline.review %}<em class="warn">검토 {{ ov.pipeline.review }}</em>{% else %}검토 0{% endif %}</a> · <a href="/tasks/done">완료 {{ ov.pipeline.done }}</a></span>
+        <span class="s" id="board"><a href="/tasks/stats#board">마감 오늘·지남 {{ ov.board.today }} · 이번 주 {{ ov.board.week }} · 나중 {{ ov.board.later }}</a></span></div>{% endif %}
+      {% if C.habits and hb %}
+      <div class="f"><a class="k" href="/habits">습관</a><span class="v">{{ hb_done|length }} <small>/ {{ hb|length }} 오늘</small></span>
+        <div class="meter steps">{% for h in hb %}<i class="{{ 'on' if h.done else '' }}"></i>{% endfor %}</div></div>{% endif %}
+      {% if C.diet %}{% set s = C.diet.data.s %}{% set t = s.totals %}{% set tg = s.targets %}
+      <div class="f" id="diet-flow"><a class="k" href="/diet">식단</a><span class="v">{{ t.kcal|round|int }} <small>{% if tg %}/ {{ tg.kcal }} {% endif %}kcal</small></span>
+        {% if tg %}<div class="meter" role="img" aria-label="칼로리 {{ t.kcal|round|int }} / {{ tg.kcal }}"><i class="{{ 'over' if t.kcal > tg.kcal }}" style="width:{{ [100 * t.kcal / tg.kcal, 100]|min|round(1) if tg.kcal else 0 }}%"></i></div>{% endif %}
+        <span class="s">{% if t["items"] %}{{ t.slots }}끼 기록{% else %}<a href="/diet#add">오늘 식사 넣기</a>{% endif %}</span></div>{% endif %}
+      {% if nav.show.supplements and nav.supp_low %}
+      <div class="f"><a class="k" href="/supplements">영양제</a><span class="v">{{ nav.supp_low }} <small>부족</small></span><span class="s warn">다 떨어졌거나 곧 떨어져요</span></div>{% endif %}
+    </div>
+  </div>
+  {% if C.brief %}<div class="today-brief">{% with card = C.brief %}{% include card.template %}{% endwith %}</div>{% endif %}
+</div>
+
+
+<div class="lower">
+  {% if C.progress %}{% with card = C.progress %}{% include card.template %}{% endwith %}{% endif %}
+</div>
+{# 위에서 자리를 정해 둔 코어 카드 말고 나머지(플러그인 카드)는 여기서 order 순으로 #}
+{% set PLACED = ["completion", "board", "pipeline", "mytasks", "progress", "brief", "missed", "habits", "diet"] %}
+{% for card in cards if card.id not in PLACED and card.template != "cards/error.html" %}{% include card.template %}{% endfor %}
+{% endblock %}

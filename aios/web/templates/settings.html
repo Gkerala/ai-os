@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}설정 — ai-os{% endblock %}
+{% block crumb %}도구 › <b>설정</b>{% endblock %}
+{% block body %}
+<div class="head"><div><div class="eyebrow">SETTINGS</div><h1>설정</h1></div>
+  <span class="meta">{% if can_edit %}모듈·도구 켜기와 폰(원격)에서 보이기. 바꾸면 바로 적용{% else %}폰(원격)에서는 보기만 — 바꾸기는 이 PC에서{% endif %}</span></div>
+{% if saved %}<div class="banner ok">저장했어요.</div>{% endif %}
+<section id="prefs"><table class="prefs">
+  <thead><tr><th>항목</th><th>묶음</th><th>켜기</th><th>폰(원격)에서 보이기</th></tr></thead>
+  <tbody>{% for it in items %}<tr id="pref-{{ it.id }}">
+    <td>{{ it.name }}</td><td class="meta">{{ it.group }}</td>
+    {% for what, val in (("enabled", it.enabled), ("remote", it.remote)) %}<td>
+      {% if what == "enabled" and not it.can_off %}<span class="meta">항상 켜짐</span>
+      {% elif can_edit %}<form method="post" action="/tools/settings"><input type="hidden" name="item" value="{{ it.id }}"><input type="hidden" name="what" value="{{ what }}">
+        <input type="hidden" name="on" value="{{ '0' if val else '1' }}">
+        <button type="submit" class="sw{{ ' on' if val }}" role="switch" aria-checked="{{ 'true' if val else 'false' }}" aria-label="{{ it.name }} {{ '켜기' if what == 'enabled' else '폰에서 보이기' }}">{{ '켬' if val else '끔' }}</button></form>
+      {% else %}<span class="tag">{{ '켬' if val else '끔' }}</span>{% endif %}
+    </td>{% endfor %}
+  </tr>{% endfor %}</tbody></table>
+  <p class="hint" style="margin-top:10px">끈 모듈은 메뉴·홈 카드·화면이 모두 사라지고, 데이터는 그대로 남아요. 시스템 모니터는 폰에서 기본으로 숨김이에요.</p>
+</section>
+<style>
+  .prefs { width:100%; border-collapse:collapse; } .prefs th { text-align:left; font-size:12px; color:var(--faint); padding:6px 8px; }
+  .prefs td { padding:8px; border-top:1px solid var(--line); } .prefs form { margin:0; }
+  .sw { min-width:52px; border-radius:99px; padding:3px 12px; } .sw.on { background:#11251a; color:var(--green); border-color:#2a5a35; }
+  .banner.ok { border-color:#2a5a35; color:var(--green); }
+</style>
+{% endblock %}

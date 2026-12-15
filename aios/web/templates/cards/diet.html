@@ -1,0 +1,26 @@
+{# 개요 카드: 오늘 식단 (diet 모듈). 먹음으로 체크한 것만 합산, 계획은 탭 한 번으로 체크 #}{% set s = card.data.s %}{% set t = s.totals %}{% set tg = s.targets %}
+<section id="diet"><h2><a href="/diet">오늘 식단</a><span class="big">{{ t.kcal|round|int }}{% if tg %}<small> / {{ tg.kcal }}</small>{% endif %}</span><a class="more" href="/diet">자세히</a></h2>
+  <p class="hint xw">먹음으로 체크한 식사 기준 kcal. 계획은 체크해야 더해져요</p>
+  {% if tg %}{% set base = [tg.kcal, t.kcal, 1]|max %}
+  <div class="dk-bar" role="img" aria-label="칼로리 {{ t.kcal|round|int }} / {{ tg.kcal }}"><i style="width:{{ (100 * t.kcal / base)|round(1) }}%;background:{{ 'var(--red)' if t.kcal > tg.kcal else 'var(--green)' }}"></i><s style="left:{{ (100 * tg.kcal / base)|round(1) }}%"></s></div>
+  <p class="meta dk-m">탄 {{ t.carb|round|int }}/{{ tg.carb }} · 단 {{ t.protein|round|int }}/{{ tg.protein }} · 지 {{ t.fat|round|int }}/{{ tg.fat }} g</p>
+  {% else %}<p class="meta dk-m">탄 {{ t.carb|round|int }} · 단 {{ t.protein|round|int }} · 지 {{ t.fat|round|int }} g · <a href="/profile">목표 정하기</a></p>{% endif %}
+  {% set plans = [] %}{% for m, items in card.data.meals.items() %}{% for x in items %}{% if not x.eaten %}{% set _ = plans.append((m, x)) %}{% endif %}{% endfor %}{% endfor %}
+  {% if plans %}<ul class="dk-plan">{% for m, x in plans[:4] %}
+    <li><form method="post" action="/diet/meals/{{ x.id }}/toggle"><input type="hidden" name="back" value="/"><button type="submit" class="hb-chk" aria-label="{{ x.name }} 먹음"></button></form>
+      <span class="hb-t"><span class="meta">{{ card.data.MEAL_KO[m] }}</span> {{ x.name }}</span><span class="meta">{{ x.kcal|round|int }}</span></li>{% endfor %}</ul>
+    {% if plans|length > 4 %}<p class="meta">계획 {{ plans|length - 4 }}개 더 → <a href="/diet">식단</a></p>{% endif %}
+  {% elif not t["items"] %}<p class="meta">오늘 기록이 없어요. <a href="/diet#add">식사 넣기 →</a></p>
+  {% else %}<p class="meta">{{ t.slots }}끼 · {{ t["items"] }}개 기록</p>{% endif %}
+</section>
+<style>
+  #diet .big small { font-size:12px; color:var(--muted); font-weight:500; }
+  .dk-bar { position:relative; height:8px; background:var(--card2); border-radius:4px; margin:4px 0 8px; }
+  .dk-bar i { display:block; height:100%; border-radius:4px; max-width:100%; }
+  .dk-bar s { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--ink); }
+  .dk-m { margin:0 0 6px; }
+  .dk-plan li { display:flex; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--line); }
+  .dk-plan form { margin:0; }
+  .dk-plan .hb-chk { width:26px; height:26px; border-radius:8px; border:1.5px dashed var(--muted); background:none; padding:0; }
+  .dk-plan .hb-t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+</style>

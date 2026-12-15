@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ f.name_ko }} 고치기 — ai-os{% endblock %}
+{% block crumb %}생활 › <a href="/diet?date={{ day }}">식단</a> › <b>내 음식</b>{% endblock %}
+{% block body %}
+<div class="head"><div><h1>{{ f.name_ko }}</h1></div>
+  <span class="meta">{% if f.approx %}Claude가 찾은 근사값{% else %}직접 넣은 값{% endif %}, 100 {{ 'ml' if f.liquid else 'g' }}당</span></div>
+{% if error %}<div class="banner">{{ error }}</div>{% endif %}
+{% if not editable %}<p class="meta">내장 영양표 음식이라 고칠 수 없어요. 값이 다르면 '영양표에 없는 음식 직접 추가'로 새로 넣어 주세요.</p>
+{% else %}
+<form method="post" action="/diet/foods/{{ f.id }}" class="pform dform">
+  <input type="hidden" name="date" value="{{ day }}">
+  <div class="drow"><label class="wide">이름 <input type="text" name="name" value="{{ f.name_ko }}" required maxlength="60"></label></div>
+  <div class="drow">
+    <label>1인분 <span class="u"><input type="number" name="serving_g" value="{{ f.serving_g|round(1) }}" min="1" max="3000" step="any" required> {{ 'ml' if f.liquid else 'g' }}</span></label>
+    <label class="lq"><span class="u"><input type="checkbox" name="liquid" value="1"{% if f.liquid %} checked{% endif %}> 마시는 것(ml)</span></label>
+    <label>kcal <input type="number" name="kcal" value="{{ f.kcal|round(1) }}" min="0" max="1000" step="any" required></label>
+    <label>탄수 g <input type="number" name="carb" value="{{ f.carb|round(1) }}" min="0" max="100" step="any"></label>
+    <label>단백질 g <input type="number" name="protein" value="{{ f.protein|round(1) }}" min="0" max="100" step="any"></label>
+    <label>지방 g <input type="number" name="fat" value="{{ f.fat|round(1) }}" min="0" max="100" step="any"></label>
+    <label>당 g <input type="number" name="sugar" value="{{ (f.sugar or 0)|round(1) }}" min="0" max="100" step="any"></label>
+  </div>
+  <div class="drow">
+    <input type="hidden" name="minerals" value="1">
+    <label>나트륨 mg <input type="number" name="sodium" value="{{ f.sodium|round(0)|int if f.sodium is not none else '' }}" min="0" max="40000" step="any" placeholder="모름"></label>
+    <label>칼륨 mg <input type="number" name="potassium" value="{{ f.potassium|round(0)|int if f.potassium is not none else '' }}" min="0" max="40000" step="any" placeholder="모름"></label>
+    <p class="meta mnote">포장지 영양정보의 나트륨을 100 {{ 'ml' if f.liquid else 'g' }}당으로 넣어요. 비워 두면 영양소 합계에서 0으로 세요.</p>
+  </div>
+  <p class="meta">{% if used %}이 음식을 쓴 식사 {{ used }}건의 이름·영양도 새 값으로 다시 계산돼요(양은 그대로, '마시는 것'을 바꾸면 단위 표시 g·ml도 함께).{% else %}아직 이 음식을 쓴 식사가 없어요.{% endif %}</p>
+  <button type="submit" class="save">고친 값 저장</button>
+  <a href="/diet?date={{ day }}" class="meta">저장하지 않고 돌아가기</a>
+</form>
+{% endif %}
+<style>
+  .dform { max-width:720px; }
+  .drow { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; margin-bottom:12px; }
+  .drow label { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); }
+  .drow input[type=number] { width:88px; } .drow .wide { flex:1 1 260px; } .drow .wide input { width:100%; }
+  .drow .u { display:flex; align-items:center; gap:6px; color:var(--ink); }
+  .mnote { margin:0; flex:1 1 220px; align-self:center; }
+  .save { margin:12px 12px 0 0; padding:10px 18px; font-weight:700; }
+</style>
+{% endblock %}

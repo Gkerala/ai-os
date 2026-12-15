@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}그래프 뷰 — ai-os{% endblock %}
+{% block crumb %}기록 › <b>그래프 뷰</b>{% endblock %}
+{% block head %}<style>
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+  .legend label { display:flex; align-items:center; gap:6px; margin:0; cursor:pointer; font-size:13px; }
+  .legend i { width:9px; height:9px; border-radius:50%; display:inline-block; }
+  .stage { position:relative; height:calc(100vh - 210px); min-height:420px; border-radius:12px; overflow:hidden; border:1px solid var(--line);
+           background:radial-gradient(ellipse at 50% 45%, #3a2c6e 0%, #1d1840 45%, #0d0f1e 100%); }
+  .stage svg { width:100%; height:100%; display:block; cursor:grab; }
+  .stage .stat { position:absolute; left:12px; bottom:12px; font-size:12px; color:var(--muted); background:rgba(11,15,23,.75); border:1px solid var(--line); border-radius:8px; padding:4px 10px; }
+  .stage .empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); text-align:center; padding:20px; }
+  .stage .empty[hidden] { display:none; }
+  .nlabel { font-size:11px; fill:#cfd3e6; pointer-events:none; paint-order:stroke; stroke:#0d0f1e; stroke-width:3px; }
+  .node { cursor:pointer; } .node:hover circle { stroke:#fff; stroke-width:2px; }
+</style>{% endblock %}
+{% block body %}
+<div class="head"><div><div class="eyebrow">VAULT</div><h1>그래프 뷰</h1></div>
+  <div class="legend" id="legend">
+    <label><input type="checkbox" data-k="decision" checked><i style="background:var(--red)"></i>결정</label>
+    <label><input type="checkbox" data-k="memo" checked><i style="background:var(--yellow)"></i>메모</label>
+    <label><input type="checkbox" data-k="brief"><i style="background:var(--blue)"></i>브리핑</label>
+    <label><input type="checkbox" data-k="tag" checked><i style="background:var(--purple)"></i>태그(허브)</label>
+  </div>
+  <span class="tag" style="margin-left:auto">노드 <b id="nn">0</b></span>
+</div>
+<div class="stage" id="stage">
+  <svg id="svg" aria-label="기록 그래프"></svg>
+  <div class="stat">링크 <b id="nl">0</b> · 노드를 누르면 기록이 열려요 · 끌어서 옮기기</div>
+  <div class="empty" id="empty" hidden>보여 줄 기록이 없어요.<br>새 기록에 태그를 달면 같은 태그끼리 이어져요.</div>
+</div>
+<script id="gdata" type="application/json">{{ graph|tojson }}</script>
+<script>
+(() => {
+  const G = JSON.parse(document.getElementById("gdata").textContent);
+  const COLOR = {decision: "#ef5b5b", memo: "#e3b341", brief: "#5b9bff", tag: "#9b7bff"};
+  const svg = document.getElementById("svg"), NS = "http://www.w3.org/2000/svg";
+  const on = {decision: true, memo: true, brief: false, tag: true};
+  let nodes = [], links = [], raf = 0;
+
+  function el(name, attrs, parent) { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; }
+
+  function build() {
+    cancelAnimationFrame(raf); svg.innerHTML = "";
+    const W = svg.clientWidth, H = svg.clientHeight;
+    const keep = new Set(G.nodes.filter(n => on[n.kind]).map(n => n.id));
+    links = G.links.filter(l => keep.has(l.source) && keep.has(l.target));
+    const deg = {}; links.forEach(l => { deg[l.source] = (deg[l.source] || 0) + 1; deg[l.target] = (deg[l.target] || 0) + 1; });
+    // 태그는 연결된 기록이 보일 때만
+    nodes = G.nodes.filter(n => keep.has(n.id) && (n.kind !== "tag" || deg[n.id])).map((n, i) => ({
+      ...n, x: W / 2 + Math.cos(i) * (60 + i * 3) % (W / 2.5), y: H / 2 + Math.sin(i) * (60 + i * 3) % (H / 2.5), vx: 0, vy: 0,
+      r: n.kind === "tag" ? 7 + Math.min(10, (n.size || 1) * 1.5) : 5 + Math.min(5, deg[n.id] || 0)
+    }));
+    const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+    links = links.map(l => ({s: byId[l.source], t: byId[l.target]}));
+    document.getElementById("nn").textContent = nodes.length;
+    document.getElementById("nl").textContent = links.length;
+    document.getElementById("empty").hidden = nodes.length > 0;
+
+    const gl = el("g", {}, svg), gn = el("g", {}, svg);
+    links.forEach(l => l.e = el("line", {stroke: "rgba(190,170,255,.28)", "stroke-width": 1}, gl));
+    nodes.forEach(n => {
+      const g = el("g", {class: "node"}, gn);
+      el("circle", {r: n.r, fill: COLOR[n.kind], "fill-opacity": n.kind === "tag" ? .9 : .85}, g);
+      const lab = el("text", {class: "nlabel", dx: n.r + 4, dy: 4}, g); lab.textContent = n.label.length > 22 ? n.label.slice(0, 21) + "…" : n.label;
+      el("title", {}, g).textContent = n.label;
+      n.e = g; drag(n);
+    });
+    let alpha = 1;
+    (function tick() {
+      // 간단한 force 배치: 반발 + 링크 스프링 + 중심 당김
+      for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i], b = nodes[j]; let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy || 1;
+        const f = 14000 / d2 * alpha, d = Math.sqrt(d2); dx /= d; dy /= d;
+        a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
+      }
+      links.forEach(({s, t}) => { const dx = t.x - s.x, dy = t.y - s.y, d = Math.hypot(dx, dy) || 1, f = (d - 140) * .03 * alpha;
+        s.vx += dx / d * f; s.vy += dy / d * f; t.vx -= dx / d * f; t.vy -= dy / d * f; });
+      nodes.forEach(n => { if (n.fixed) { n.vx = n.vy = 0; return; }
+        n.vx += (W / 2 - n.x) * .002 * alpha; n.vy += (H / 2 - n.y) * .002 * alpha;
+        n.x = Math.max(n.r, Math.min(W - n.r, n.x + (n.vx *= .6))); n.y = Math.max(n.r, Math.min(H - n.r, n.y + (n.vy *= .6))); });
+      links.forEach(l => { l.e.setAttribute("x1", l.s.x); l.e.setAttribute("y1", l.s.y); l.e.setAttribute("x2", l.t.x); l.e.setAttribute("y2", l.t.y); });
+      nodes.forEach(n => n.e.setAttribute("transform", `translate(${n.x},${n.y})`));
+      alpha = Math.max(.02, alpha * .985);
+      if (alpha > .02) raf = requestAnimationFrame(tick);
+    })();
+  }
+
+  function drag(n) {
+    let moved = false;
+    n.e.addEventListener("pointerdown", ev => {
+      ev.preventDefault(); moved = false; n.fixed = true; n.e.setPointerCapture(ev.pointerId);
+      const box = svg.getBoundingClientRect();
+      const mv = e => { moved = true; n.x = e.clientX - box.left; n.y = e.clientY - box.top;
+        n.e.setAttribute("transform", `translate(${n.x},${n.y})`);
+        links.forEach(l => { if (l.s === n || l.t === n) { l.e.setAttribute("x1", l.s.x); l.e.setAttribute("y1", l.s.y); l.e.setAttribute("x2", l.t.x); l.e.setAttribute("y2", l.t.y); } }); };
+      const up = () => { n.e.removeEventListener("pointermove", mv); n.e.removeEventListener("pointerup", up); if (!moved) location.href = n.href; };
+      n.e.addEventListener("pointermove", mv); n.e.addEventListener("pointerup", up);
+    });
+  }
+
+  document.querySelectorAll("#legend input").forEach(cb => cb.addEventListener("change", () => { on[cb.dataset.k] = cb.checked; build(); }));
+  addEventListener("resize", () => build());
+  build();
+})();
+</script>
+{% endblock %}

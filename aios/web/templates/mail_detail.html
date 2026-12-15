@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{{ m.subject_ko or m.subject or "(제목 없음)" }} — 메일 — ai-os{% endblock %}
+{% block crumb %}일 › <a href="/mail?label={{ m.label or 'none' }}">메일</a> › <b>읽기</b>{% endblock %}
+{% block body %}
+{# 메일 상세 (F39): 글자로만 보인다(원격 이미지·스크립트 없음). 외국어 메일은 번역을 먼저, 오른쪽 위에서 원본과 바꿔 본다. #}
+<article class="md"{% if m.foreign %} data-url="/mail/{{ m.account|urlencode }}/{{ m.id|urlencode }}/translate"{% endif %}>
+  <div class="md-bar">
+    <a class="md-back" href="/mail?label={{ m.label or 'none' }}">메일 목록</a>
+    {% if m.foreign %}<button type="button" id="md-toggle" class="md-toggle" aria-pressed="false" hidden>원본 보기</button>{% endif %}
+  </div>
+
+  <header class="md-head">
+    <h1 id="md-subject" data-orig="{{ m.subject or '(제목 없음)' }}">{{ (m.subject_ko if m.foreign and m.subject_ko else m.subject) or "(제목 없음)" }}</h1>
+    {% if m.foreign and m.subject_ko %}<p class="md-orig" id="md-orig-subject">{{ m.subject }}</p>{% endif %}
+    <dl class="md-meta">
+      <div><dt>보낸이</dt><dd>{{ m.sender or "(알 수 없음)" }}</dd></div>
+      <div><dt>받은 때</dt><dd>{{ m.received_at[:16].replace("T", " ") }}</dd></div>
+      <div><dt>계정</dt><dd><span class="tag">{{ m.account }}</span></dd></div>
+      <div><dt>칸</dt><dd><span class="tag {{ 'warn' if m.spam }}">{{ LABEL_KO.get(m.label, "미분류") }}</span>{% if m.due %} <span class="tag warn">{{ m.due }}까지</span>{% endif %}{% if m.replied %} <span class="tag">처리함</span>{% endif %}</dd></div>
+    </dl>
+    {% if m.reason %}<p class="md-reason">{{ m.reason }}</p>{% endif %}
+  </header>
+
+  {% if m.spam %}<div class="banner warn-spam">스팸·피싱 의심 메일이에요. 링크와 주소는 가려 두었습니다. 메일함에서도 링크를 열거나 답장하지 마세요.</div>{% endif %}
+
+  {% if m.foreign %}
+  <section id="md-tr" class="md-body md-tr" aria-live="polite">
+    <p class="md-note" id="md-tr-note">번역하는 중이에요. 처음 열 때는 10~30초쯤 걸려요.</p>
+    <div class="md-skel" aria-hidden="true"><i></i><i></i><i style="width:62%"></i></div>
+    <div class="md-text" id="md-tr-text" hidden></div>
+  </section>
+  {% endif %}
+
+  <section id="md-src" class="md-body" {% if m.foreign %}hidden{% endif %}>
+    {% if not m.has_body %}<p class="md-note">본문이 저장되기 전에 받은 메일이라 앞부분만 있어요. 전체는 메일함에서 보세요.</p>{% endif %}
+    {% if m.truncated %}<p class="md-note">본문이 길어 앞부분만 저장했어요.</p>{% endif %}
+    <div class="md-text">{{ m.body if m.spam else m.body|linkify }}</div>
+  </section>
+</article>
+
+<style>
+  .md { max-width: 72ch; }
+  .md-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+  .md-back { color:var(--muted); font-size:13px; }
+  .md-back::before { content:"‹ "; }
+  .md-toggle { margin:0; padding:5px 14px; font-size:13px; border-radius:99px; background:var(--card2);
+               color:var(--ink); border:1px solid var(--line); cursor:pointer; }
+  .md-toggle[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  .md-toggle:focus-visible, .md-back:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .md-head h1 { font-size:clamp(20px, 2.2vw, 26px); line-height:1.35; margin:0 0 4px; overflow-wrap:anywhere; }
+  .md-orig { color:var(--faint); font-size:13px; margin:0 0 10px; overflow-wrap:anywhere; }
+  .md-meta { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:6px 18px; margin:12px 0 8px; }
+  .md-meta dt { color:var(--faint); font-size:11.5px; } .md-meta dd { margin:0; font-size:13.5px; overflow-wrap:anywhere; }
+  .md-reason { color:var(--muted); font-size:13px; margin:4px 0 0; }
+  .md-body { margin-top:22px; padding-top:18px; border-top:1px solid var(--line-soft); }
+  .md-text { white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; line-height:1.75; color:var(--ink); }
+  .md-text a { color:var(--blue); text-decoration:underline; text-underline-offset:2px; }
+  /* 번역본은 왼쪽 램프 선으로 표시 — 지금 읽는 게 번역인지 원문인지 늘 보이게 */
+  .md-tr { border-left:2px solid var(--accent); padding-left:16px; border-top:none; }
+  .md-note { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
+  .md-skel i { display:block; height:12px; margin:10px 0; border-radius:6px; background:var(--card2); animation:mdpulse 1.4s ease-in-out infinite; }
+  @keyframes mdpulse { 50% { opacity:.45; } }
+  @media (prefers-reduced-motion: reduce) { .md-skel i { animation:none; } }
+  .warn-spam { border-color:var(--red); margin-top:14px; }
+</style>
+{% if m.foreign %}
+<script>
+(() => {
+  const art = document.querySelector(".md"), btn = document.getElementById("md-toggle");
+  const tr = document.getElementById("md-tr"), src = document.getElementById("md-src");
+  const note = document.getElementById("md-tr-note"), text = document.getElementById("md-tr-text");
+  const subj = document.getElementById("md-subject"), origSubj = document.getElementById("md-orig-subject");
+  const koSubject = subj.textContent;
+  let translated = null;
+  const show = (orig) => {
+    tr.hidden = orig; src.hidden = !orig;
+    btn.setAttribute("aria-pressed", orig ? "true" : "false");
+    btn.textContent = orig ? "번역 보기" : "원본 보기";
+    subj.textContent = orig ? subj.dataset.orig : ((translated && translated.subject) || koSubject);
+    if (origSubj) origSubj.hidden = orig;
+  };
+  btn.addEventListener("click", () => show(btn.getAttribute("aria-pressed") !== "true"));
+  btn.hidden = false;
+  fetch(art.dataset.url, { method: "POST" })
+    .then(r => r.json().then(j => ({ ok: r.ok, j })))
+    .then(({ ok, j }) => {
+      tr.querySelector(".md-skel").remove();
+      if (!ok) { note.textContent = j.error || "번역에 실패했어요. 원문을 보세요."; show(true); return; }
+      translated = j;
+      note.textContent = "Claude가 옮긴 글이에요. 원문은 오른쪽 위 '원본 보기'로 볼 수 있어요." + (j.cut ? " 본문이 길어 앞부분만 옮겼어요." : "");
+      text.textContent = j.body; text.hidden = false;
+      if (j.subject) subj.textContent = j.subject;
+    })
+    .catch(() => { tr.querySelector(".md-skel")?.remove(); note.textContent = "번역을 불러오지 못했어요. 연결을 확인하거나 원문을 보세요."; show(true); });
+})();
+</script>
+{% endif %}
+{% endblock %}

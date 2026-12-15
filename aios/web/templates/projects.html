@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}프로젝트 — ai-os{% endblock %}
+{% block crumb %}일 › <b>프로젝트</b>{% endblock %}
+{% block body %}
+{# 개요 브리핑의 프로젝트 현황 자세히 (F33). DB와 주기 작업 캐시만 읽는다 #}
+<div class="head"><div><div class="eyebrow">PROJECTS</div><h1>프로젝트 <span class="big">{{ projects|length }}</span></h1></div></div>
+<section class="wide" id="projects-all"><h2>개발 프로젝트 <span class="meta" style="letter-spacing:0;text-transform:none;font-weight:400">— 각 폴더의 docs/dev-flow/STATE.md</span></h2>
+  <ul>{% for p in projects %}<li><b>{{ p.name }}</b> <span class="tag">{{ p.stage or "?" }}</span>{% if p.updated_at %} <span class="meta">{{ p.updated_at[:10] }} 읽음</span>{% endif %}
+    <div class="meta">다음: {{ p.next_step or "?" }}</div><div class="meta" style="font-size:11.5px">{{ p.path }}</div></li>
+  {% else %}<li class="meta">없음</li>{% endfor %}</ul>
+</section>
+{% for card in sections %}{% include card.template %}{% endfor %}
+{% endblock %}

@@ -1,0 +1,4 @@
+{# 카드 하나가 실패하면 이 카드로 바뀐다 — 다른 카드는 그대로 나온다 #}
+<section id="{{ card.id }}" class="card-error"><h2>{{ card.data.title }}</h2>
+  <p class="meta">이 카드를 불러오지 못했어요. ({{ card.data.error }})</p>
+</section>

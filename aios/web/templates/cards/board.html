@@ -1,0 +1,11 @@
+{# 개요 카드: board #}{% set ov = card.data.ov %}
+<section id="board"><h2><a href="/tasks/stats#board">보드</a> <span class="big">{{ ov.board_total }}</span><a class="more" href="/tasks/stats#board">자세히</a></h2>
+  <p class="hint xw">안 끝난 할 일을 마감으로 나눔 — 오늘·지남 / 6일 안 / 그 뒤·마감 없음</p>
+  {% set bmax = [ov.board.today, ov.board.week, ov.board.later, 1]|max %}
+  {% set BDESC = {"today": "마감이 오늘이거나 지난 일, 3일 넘게 답장 못 한 메일", "week": "마감이 6일 안에 있는 일", "later": "마감이 그 뒤이거나 마감 없는 일"} %}
+  {% for key, name, icon, color in [("today", "오늘", "", "var(--red)"), ("week", "이번 주", "", "var(--green)"), ("later", "나중에", "", "var(--yellow)")] %}
+  <a class="row" href="/tasks/stats#board" style="color:inherit"><span>{{ icon }}</span><span>{{ name }}</span>
+    <span class="bar"><i style="width:{{ (100 * ov.board[key] / bmax)|round }}%;background:{{ color }}"></i></span><span class="num">{{ ov.board[key] }}</span>
+    <span class="rdesc xw">{{ BDESC[key] }}{% if ov.board_total %} · {{ (100 * ov.board[key] / ov.board_total)|round|int }}%{% endif %}</span></a>
+  {% endfor %}
+</section>

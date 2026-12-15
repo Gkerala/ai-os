@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}진행도 — ai-os{% endblock %}
+{% block crumb %}일 › <b>진행도</b>{% endblock %}
+{% block body %}
+{# 개요의 진행도 카드 자세히 (F33): 진행·검토 중 할 일 전부 #}
+<div class="head"><div><div class="eyebrow">PROGRESS</div><h1>진행도 <span class="big">{{ progress_cards|length }}</span></h1></div></div>
+<p class="hint">진행·검토 중인 할 일마다 세부 항목 체크 수 / 전체. 밖에서 동기화한 항목이 있는 할 일은 그 목록 기준.</p>
+<section id="progress-all"><ul class="pgl">{% for p in progress_cards %}{% set g = p.progress %}
+  <li><div class="pgl-h"><a href="/tasks/{{ p.status or 'doing' }}#task-{{ p.task_id }}"><b>{{ p.title }}</b></a> <span class="tag">{{ TASK_KO[p.status] if TASK_KO is defined and p.status else p.status }}</span>
+      {% if p.source == 'synced' %}<span class="tag">{{ p.label or '동기화 목록' }}</span>{% if p.link %} <a href="{{ p.link }}" class="meta">자세히 →</a>{% endif %}{% elif p.source == 'items' %}<span class="tag">세부 항목</span>{% endif %}</div>
+    {% if g %}<div class="pgl-bar"><span class="bar"><i style="width:{{ g.pct }}%;background:var(--accent)"></i></span><b>{{ g.pct }}%</b> <span class="meta">완료 {{ g.done }} · 남음 {{ g.left }}</span></div>
+    {% else %}<div class="meta">세부 항목 없음 — <a href="/tasks/{{ p.status or 'doing' }}#task-{{ p.task_id }}">추가 →</a></div>{% endif %}
+    {% if p.next %}<div class="meta">다음: {{ p.next|join(" · ") }}</div>{% endif %}
+  </li>{% else %}<li class="meta">진행 중인 할 일 없음</li>{% endfor %}</ul></section>
+<style>.pgl li { display:block; } .pgl-bar { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; margin:6px 0 2px; }</style>
+{% endblock %}

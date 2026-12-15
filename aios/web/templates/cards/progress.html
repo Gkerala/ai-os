@@ -1,0 +1,19 @@
+{# 개요 카드: 진행 중 (v0.15) — 진행 중 할 일마다 진행 막대 한 줄. 근거는 세부 항목, 복원은 개선 목록 (PRD v2 F14) #}{% set progress_cards = card.data.progress_cards %}
+<section id="progress"><h2>진행 중<a class="more" href="/progress">진행 화면</a></h2>
+  {% if progress_cards %}<table class="pgt">{% for p in progress_cards[:5] %}{% set g = p.progress %}
+    <tr class="pgt-row"><td><a href="/tasks/doing#task-{{ p.task_id }}">{{ p.title }}</a>
+        <div class="meta">{% if p.source == 'synced' %}<a href="{{ p.href }}">{{ p.label or '동기화 목록' }} 기준</a>{% elif p.source == 'items' %}세부 항목 기준{% endif %}{% if p.next %}{{ " · " if p.source in ("synced", "items") }}다음: {{ p.next|join(", ") }}{% endif %}</div></td>
+      <td class="n">{% if g %}<span class="pgt-bar" role="img" aria-label="{{ p.title }} 진행도 {{ g.pct }}%"><i style="width:{{ g.pct }}%"></i></span>{{ g.pct }}%{% else %}<a class="meta" href="/tasks/doing#task-{{ p.task_id }}">세부 항목 없음 · 추가</a>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% if progress_cards|length > 5 %}<a href="/progress" class="meta">{{ progress_cards|length - 5 }}건 더 보기</a>{% endif %}
+  {% else %}<p class="meta">진행 중인 할 일 없음</p>{% endif %}
+</section>
+<style>
+  .pgt { width:100%; border-collapse:collapse; font-size:14.5px; }
+  .pgt td { padding:10px 0; border-bottom:1px solid var(--line-soft); vertical-align:middle; }
+  .pgt tr:last-child td { border-bottom:0; }
+  .pgt td .meta a { color:var(--muted) !important; }
+  .pgt td.n { text-align:right; white-space:nowrap; color:var(--muted); width:160px; font-size:13.5px; padding-left:16px; }
+  .pgt-bar { display:inline-block; width:80px; height:4px; background:var(--card2); border-radius:2px; vertical-align:middle; margin-right:10px; overflow:hidden; }
+  .pgt-bar i { display:block; height:100%; background:var(--ink); }
+</style>

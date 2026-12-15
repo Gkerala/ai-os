@@ -1,0 +1,9 @@
+{# 개요 카드: mytasks #}{% set open_tasks = card.data.open_tasks %}{% set today = card.data.today %}
+<section id="mytasks"><h2><a href="/tasks">열린 할 일</a> <span class="big">{{ open_tasks|length }}</span><a class="more" href="/tasks">자세히</a></h2>
+  <p class="hint xw">진행·검토 중인 것 먼저, 그다음 마감 빠른 순</p>
+  <ul>{% for t in open_tasks[:12] %}<li{% if loop.index > 5 %} class="xw"{% endif %}><a href="/tasks#col-{{ t.status }}">{{ t.title }}</a>
+    <span class="tag" title="{{ STATUS_DESC[t.status] }}">{{ TASK_KO[t.status] }}</span>{% if t.source == 'mail' %}<span class="tag">메일</span>{% endif %}{% if t.due %} <span class="tag {{ 'warn' if t.due <= today }}">{{ t.due }}까지</span>{% endif %}<span class="xw meta">{% if t['items'] %}{% set nd = t['items']|selectattr('done')|list|length %} · 세부 {{ nd }}/{{ t['items']|length }}{% endif %} · {{ t.created_at[5:10] }} 등록</span></li>
+  {% else %}<li class="meta">없음</li>{% endfor %}</ul>
+  {% if open_tasks|length > 5 %}<a href="/tasks" class="meta nw">나머지 {{ open_tasks|length - 5 }}건 →</a>{% endif %}
+  {% if open_tasks|length > 12 %}<a href="/tasks" class="meta xw">나머지 {{ open_tasks|length - 12 }}건 →</a>{% endif %}
+</section>

@@ -1,0 +1,14 @@
+{
+  "brief_time": "08:00",
+  "projects_root": "",
+  "web_remote": false,
+  "web_port": 8765,
+  "env": "prod",
+  "plugins": [],
+  "plugin_paths": [],
+  "task_areas": [
+    {"key": "work", "label": "일", "color": "accent"},
+    {"key": "study", "label": "학업", "color": "yellow"},
+    {"key": "life", "label": "생활", "color": "green"}
+  ]
+}

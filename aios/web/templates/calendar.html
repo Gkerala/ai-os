@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}일정 — ai-os{% endblock %}
+{% block crumb %}일 › <b>일정</b>{% endblock %}
+{% block body %}
+{# 개요 브리핑의 오늘 일정 자세히 (F33) + 일정 추가·수정(2026-12-14). 지우기는 캘린더에서 직접 #}
+<div class="head"><div><div class="eyebrow">CALENDAR</div><h1>일정</h1></div>
+  <nav class="mtabs" aria-label="기간">{% for d in (7, 14, 30) %}<a href="/calendar?days={{ d }}" class="{{ 'on' if days == d }}">{{ d }}일</a>{% endfor %}</nav></div>
+{% if error %}<div class="banner">{{ error }}</div>{% endif %}
+{% if edited %}<p class="ok">{{ edited }} 일정을 고쳤어요. Google 캘린더에도 반영됐어요.</p>{% endif %}
+{% if added %}<p class="ok">{{ added }}에 일정을 만들었어요. Google 캘린더에도 들어갔어요.</p>{% endif %}
+<section id="add" class="cadd">
+  <h3>일정 추가</h3>
+  <form method="post" action="/calendar/events" class="cform">
+    <input type="hidden" name="days" value="{{ days }}">
+    <label class="wide">제목 <input type="text" name="title" required maxlength="200" autocomplete="off"></label>
+    <label>날짜 <input type="date" name="date" value="{{ today }}" required></label>
+    <label>시작 <input type="time" name="start"></label>
+    <label>끝 <input type="time" name="end"></label>
+    <label class="wide">장소 <input type="text" name="location" maxlength="200" autocomplete="off"></label>
+    {% if roles|length > 1 %}<label>계정 <select name="role">{% for r in roles %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select></label>
+    {% elif roles %}<input type="hidden" name="role" value="{{ roles[0] }}">{% endif %}
+    <button type="submit">일정 추가</button>
+    <p class="meta">시작 시각을 비우면 종일 일정, 끝을 비우면 1시간이에요. 기본 캘린더에 만들고, 초대 메일은 보내지 않아요. 고치기는 아래 일정의 '수정'에서, 지우기는 Google 캘린더에서 해요.</p>
+  </form>
+</section>
+<p class="hint">브리핑 때 모은 일정(모든 계정 합침)과 여기서 추가한 일정을 오늘부터 보여 줘요. 캘린더 앱에서 넣은 일정은 다음 브리핑 뒤에 나타납니다(오늘·내일만 모음).</p>
+<section id="calendar-all">{% for g in groups %}
+  <h3 class="sub">{{ g.date }}</h3>
+  <ul>{% for e in g['items'] %}<li>{{ "종일" if e.all_day else e.start_at[11:16] }} <b>{{ e.title }}</b> <span class="tag">{{ e.account }}</span>{% if e.calendar %} <span class="meta">{{ e.calendar }}</span>{% endif %}{% if e.location %} <span class="meta">· {{ e.location }}</span>{% endif %}
+    <details class="cedit"><summary>수정</summary>
+      <form method="post" action="/calendar/events/edit" class="cform">
+        <input type="hidden" name="id" value="{{ e.id }}"><input type="hidden" name="account" value="{{ e.account }}"><input type="hidden" name="days" value="{{ days }}">
+        <label class="wide">제목 <input type="text" name="title" value="{{ e.title }}" required maxlength="200" autocomplete="off"></label>
+        {% set ro = 'readonly' if e.edit.multi_day else '' %}
+        <label>날짜 <input type="date" name="date" value="{{ e.edit.date }}" required {{ ro }}></label>
+        <label>시작 <input type="time" name="start" value="{{ e.edit.start }}" {{ ro }}></label>
+        <label>끝 <input type="time" name="end" value="{{ e.edit.end }}" {{ ro }}></label>
+        <label class="wide">장소 <input type="text" name="location" value="{{ e.location or '' }}" maxlength="200" autocomplete="off"></label>
+        <button type="submit">저장</button>
+        <p class="meta">{% if e.edit.multi_day %}여러 날 일정이라 날짜·시각은 Google 캘린더에서 고쳐 주세요(여기선 제목·장소만).{% else %}시작을 비우면 종일 일정이 돼요.{% endif %} 바꾼 내용은 Google 캘린더에도 바로 들어가고, 참석자에게 메일은 보내지 않아요.</p>
+      </form></details></li>{% endfor %}</ul>
+{% else %}<p class="meta">{{ days }}일 안에 일정 없음</p>{% endfor %}</section>
+<style>.mtabs { display:flex; gap:6px; } .mtabs a { padding:6px 12px; border-radius:99px; background:var(--card); color:var(--muted); font-size:13px; }
+.mtabs a.on { background:var(--card2); color:var(--ink); box-shadow:inset 0 0 0 1px var(--accent); } h3.sub { font-size:14px; margin:14px 0 4px; } h3.sub:first-child { margin-top:0; }
+.cadd { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:18px; }
+.cadd h3 { margin:0 0 12px; }
+.cform { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; }
+.cform label { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); }
+.cform .wide { flex:1 1 220px; } .cform .wide input { width:100%; }
+.cform .meta { flex-basis:100%; margin:0; }
+.cedit { display:inline-block; margin-left:6px; } .cedit summary { cursor:pointer; color:var(--muted); font-size:12.5px; }
+.cedit[open] { display:block; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin:6px 0 10px; }
+.cedit[open] summary { margin-bottom:8px; } .ok { color:var(--green); }</style>
+{% endblock %}

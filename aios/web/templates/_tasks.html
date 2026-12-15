@@ -1,0 +1,164 @@
+{# 할 일 화면 공용: 단계 탭, 할 일 카드 #}
+{% macro tabs(current, q="") -%}
+<nav class="seg stage-tabs" aria-label="단계">
+  <a href="/tasks{{ q }}" class="{{ 'on' if not current }}">전체</a>
+  {% for st in STATUSES %}<a href="/tasks/{{ st }}{{ q }}" class="{{ 'on' if current == st }}">{{ TASK_KO[st] }}{% if counts %} <span class="meta">{{ counts[st] }}</span>{% endif %}</a>{% endfor %}
+</nav>
+{%- endmacro %}
+
+{% macro card(t, st, back) -%}
+{# 접힌 한 줄(제목·분야·마감·진행)만 보이고, 누르면 세부 항목·태그·단계 이동이 펼쳐진다 #}
+<details class="card" id="task-{{ t.id }}">
+  <summary title="{{ t.title }}">
+    <i class="adot" style="--c:{{ AREA_COLOR[t.area] }}" aria-label="분야 {{ AREA_KO[t.area] }}"></i>
+    <span class="t">{{ t.title.replace('[복원·개선] ', '') }}</span>
+    {% set has_items = t['items']|length > 0 %}
+    {% if t.due or st == 'done' or has_items %}<span class="sm">
+      {% if t.due %}<span class="due {{ 'warn' if t.due <= today }}">{{ t.due[5:]|replace('-', '/') }}까지</span>{% endif %}
+      {% if st == 'done' %}<span>{{ t.updated_at[5:10]|replace('-', '/') }} 완료</span>{% endif %}
+      {% if has_items %}{% set nd = t['items']|selectattr('done')|list|length %}{% set pc = (100 * nd / t['items']|length)|round|int %}<span class="pg" aria-hidden="true"><b style="width:{{ pc }}%"></b></span><span>세부 {{ nd }}/{{ t['items']|length }}</span>{% endif %}
+    </span>{% endif %}
+  </summary>
+  <div class="cbody">
+  <div class="meta">
+    {{ chip(t.area) }}{% for g in t.tags %} <span class="ftag">#{{ g }}</span>{% endfor %}
+    {% if t.source == 'mail' and t.sender %} <span class="meta">{{ t.sender.split('<')[0].strip().strip('"') }}</span>{% endif %}
+    {% if t.due %} <span class="tag {{ 'warn' if t.due <= today }}">{{ t.due }}까지</span>{% endif %}
+    {% if st == 'done' %} <span class="meta">{{ t.updated_at[:10] }} 완료</span>{% endif %}
+  </div>
+  {% if t['items'] or st != 'done' %}<ul class="items">
+    {% for i in t['items'] %}<li class="{{ 'ok' if i.done }}">
+      {% if i.source and i.source != 'manual' %}{# 플러그인이 밖에서 옮겨 온 항목: 읽기 전용 (밖 목록이 바뀌면 다음 주기 작업에 반영) #}
+      {% set src = ITEM_SOURCES.get(i.source) or ("동기화", "플러그인이 밖 목록에서 옮겨 온 항목") %}
+      <span class="chk ro" title="{{ src[1] }} — 여기서는 못 바꿔요" aria-label="{{ i['title'] }} {{ '완료' if i.done else '남음' }}">{{ '☑' if i.done else '☐' }}</span>
+      <span class="it">{{ i['title'] }}</span><span class="tag" title="{{ src[1] }}">{{ src[0] }}</span>
+      {% else %}
+      <form method="post" action="/tasks/items/{{ i.id }}/toggle"><input type="hidden" name="back" value="{{ back }}"><button type="submit" class="chk" aria-pressed="{{ 'true' if i.done else 'false' }}" aria-label="{{ i['title'] }} {{ '해제' if i.done else '체크' }}">{{ '☑' if i.done else '☐' }}</button></form>
+      <span class="it">{{ i['title'] }}</span>
+      <form method="post" action="/tasks/items/{{ i.id }}/delete"><input type="hidden" name="back" value="{{ back }}"><button type="submit" class="del" aria-label="{{ i['title'] }} 지우기" title="지우기">×</button></form>
+      {% endif %}
+    </li>{% endfor %}
+    {% if st != 'done' %}<li><form class="item-add" method="post" action="/tasks/{{ t.id }}/items"><input type="hidden" name="back" value="{{ back }}">
+      <input type="text" name="title" required placeholder="세부 항목 추가" aria-label="{{ t.title }} 세부 항목 추가"><button type="submit">+</button></form></li>{% endif %}
+  </ul>{% endif %}
+  <details class="tagedit"><summary>수정</summary>
+    <form method="post" action="/tasks/{{ t.id }}/edit"><input type="hidden" name="back" value="{{ back }}">
+      <input type="text" name="title" value="{{ t.title }}" required aria-label="{{ t.title }} 제목">
+      <input type="date" name="due" value="{{ t.due or '' }}" aria-label="{{ t.title }} 마감 (비우면 없앰)" title="비우면 마감 없앰">
+      <button type="submit">저장</button>
+    </form>
+  </details>
+  <details class="tagedit"><summary>태그 바꾸기</summary>
+    <form method="post" action="/tasks/{{ t.id }}/tags"><input type="hidden" name="back" value="{{ back }}">
+      <select name="area" aria-label="{{ t.title }} 분야">{% for a in AREAS %}<option value="{{ a }}" {{ 'selected' if a == t.area }}>{{ AREA_KO[a] }}</option>{% endfor %}</select>
+      <input type="text" name="tags" value="{{ t.tags|join(' ') }}" placeholder="자유 태그 (띄어 쓰기로 여러 개)" aria-label="{{ t.title }} 자유 태그">
+      <button type="submit">저장</button>
+    </form>
+  </details>
+  <div class="btns">{% for to in STATUSES if to != st %}
+  <form method="post" action="/tasks/{{ t.id }}/move"><input type="hidden" name="status" value="{{ to }}"><input type="hidden" name="back" value="{{ back }}"><button type="submit">→ {{ TASK_KO[to] }}</button></form>
+  {% endfor %}
+  {% if st != 'done' and t.source == 'manual' and nav.show.habits %}<form method="post" action="/tasks/{{ t.id }}/to-habit" title="매일 반복하는 일이면 습관으로 — 같은 이름의 습관을 만들고 이 카드는 완료로 옮겨요"><button type="submit">↻ 습관으로</button></form>{% endif %}
+  {% if t.source == 'manual' %}<form class="delf" method="post" action="/tasks/{{ t.id }}/delete" onsubmit="return confirm('이 할 일을 지울까요? 세부 항목도 함께 지워지고 되돌릴 수 없어요.')"><input type="hidden" name="back" value="{{ back }}"><button type="submit" class="tdel" aria-label="{{ t.title }} 지우기">지우기</button></form>{% endif %}</div>
+  </div>
+</details>
+{%- endmacro %}
+
+{% macro open_target() -%}
+{# 세부 항목 체크 등으로 #task-N에 돌아오면 그 카드를 펼쳐 둔다 #}
+<script>(function(){var h=location.hash;if(/^#task-\d+$/.test(h)){var d=document.querySelector(h);if(d&&d.tagName==='DETAILS'){d.open=true;}}})();</script>
+{%- endmacro %}
+
+{% macro chip(a) -%}
+<span class="area" style="--c:{{ AREA_COLOR[a] }}"><i aria-hidden="true"></i>{{ AREA_KO[a] }}</span>
+{%- endmacro %}
+
+{% macro filterbar(f, path) -%}
+<nav class="filters" aria-label="분야·태그로 거르기">
+  <div class="frow"><span class="flabel">분야</span>
+    <a href="{{ path }}{% if f.tag %}?tag={{ f.tag|urlencode }}{% endif %}" class="fpill {{ 'on' if not f.area }}">전체</a>
+    {% for a in AREAS %}{% set n = f.area_counts[a] %}<a href="{{ path }}?area={{ a }}{% if f.tag %}&tag={{ f.tag|urlencode }}{% endif %}" class="fpill {{ 'on' if f.area == a }} {{ 'zero' if not n }}" style="--c:{{ AREA_COLOR[a] }}"><i aria-hidden="true"></i>{{ AREA_KO[a] }} <span class="n">{{ n }}</span></a>{% endfor %}
+  </div>
+  {% if f.tags %}<div class="frow"><span class="flabel">태그</span>
+    {% if f.tag %}<a href="{{ path }}{% if f.area %}?area={{ f.area }}{% endif %}" class="fpill on">#{{ f.tag }} ×</a>{% endif %}
+    {% for g, n in f.tags if g != f.tag %}<a href="{{ path }}?{% if f.area %}area={{ f.area }}&{% endif %}tag={{ g|urlencode }}" class="fpill">#{{ g }} <span class="n">{{ n }}</span></a>{% endfor %}
+  </div>{% endif %}
+</nav>
+{%- endmacro %}
+
+{% macro add_fields(f) -%}
+<select name="area" aria-label="분야">{% for a in AREAS if a != 'mail' %}<option value="{{ a }}" {{ 'selected' if (f.area if f.area and f.area != 'mail' else 'etc') == a }}>{{ AREA_KO[a] }}</option>{% endfor %}</select>
+<input type="text" name="tags" class="tags-in" placeholder="자유 태그" aria-label="자유 태그" value="{{ f.tag or '' }}">
+{%- endmacro %}
+
+{% macro done_groups(done, st, back) -%}
+{% for g in done.groups %}
+  {% if g.fold %}<details class="dgroup fold"><summary>{{ chip(g.area) }} <span class="nw">메일 처리 <b>{{ g['items']|length }}</b>건</span></summary>
+    {% for t in g['items'] %}{{ card(t, st, back) }}{% endfor %}</details>
+  {% else %}<div class="dgroup"><div class="dhead">{{ chip(g.area) }} <span class="meta">{{ g['items']|length }}</span></div>
+    {% for t in g['items'] %}{{ card(t, st, back) }}{% endfor %}</div>{% endif %}
+{% else %}<p class="meta">없음</p>{% endfor %}
+{%- endmacro %}
+
+{% macro style() -%}
+<style>
+  .area { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:1px 8px 1px 7px; border-radius:99px; border:1px solid var(--line); color:var(--ink); white-space:nowrap; }
+  .area i, .fpill i { width:7px; height:7px; border-radius:50%; background:var(--c); flex:none; }
+  .ftag { font-size:11.5px; color:var(--muted); white-space:nowrap; }
+  .filters { display:grid; gap:6px; margin-bottom:14px; }
+  .frow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .flabel { font-size:12px; color:var(--faint); width:30px; }
+  .fpill { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; padding:3px 10px; border-radius:99px; border:1px solid var(--line); color:var(--muted); background:var(--card); text-decoration:none; }
+  .fpill .n { color:var(--faint); font-size:11.5px; }
+  .fpill:hover { color:var(--ink); }
+  .fpill.on { color:var(--ink); border-color:var(--c, var(--accent)); background:var(--card2); }
+  .fpill.zero { opacity:.5; }
+  .fpill:focus-visible, .tagedit summary:focus-visible, .dgroup summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .tagedit { margin-top:6px; font-size:12px; display:inline-block; margin-right:10px; vertical-align:top; } .tagedit[open] { display:block; }
+  .tagedit summary { cursor:pointer; color:var(--faint); list-style:none; display:inline-block; }
+  .tagedit summary::-webkit-details-marker { display:none; }
+  .tagedit[open] summary { color:var(--muted); }
+  .tagedit form { display:flex; flex-wrap:wrap; gap:4px; margin-top:5px; }
+  .tagedit select, .tagedit input { padding:2px 6px; font-size:12px; } .tagedit input { flex:1; min-width:120px; } .tagedit input[type=date] { flex:0 0 140px; min-width:0; }
+  .dgroup { margin-bottom:10px; }
+  .dhead { display:flex; align-items:center; gap:6px; margin:2px 0 6px; }
+  .dgroup.fold > summary { cursor:pointer; color:var(--muted); font-size:13px; padding:6px 8px; border:1px dashed var(--line); border-radius:9px; list-style:none; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .nw { white-space:nowrap; }
+  .dgroup.fold > summary::-webkit-details-marker { display:none; }
+  .dgroup.fold > summary::after { content:"펼치기"; margin-left:auto; font-size:11.5px; color:var(--faint); }
+  .dgroup.fold[open] > summary { margin-bottom:6px; } .dgroup.fold[open] > summary::after { content:"접기"; }
+  .add select { width:auto; } .add input[type=text].tags-in { flex:0 1 150px; min-width:100px; }
+  .card { background:var(--card2); border:1px solid var(--line); border-radius:8px; margin-bottom:5px; }
+  .card > summary { list-style:none; cursor:pointer; padding:7px 10px; display:grid; grid-template-columns:7px minmax(0,1fr); column-gap:8px; row-gap:3px; align-items:baseline; }
+  .card > summary .adot { width:7px; height:7px; border-radius:50%; background:var(--c); align-self:start; margin-top:6px; }
+  .card > summary .sm { grid-column:2; }
+  .card > summary::-webkit-details-marker { display:none; }
+  .card > summary:hover .t { color:var(--accent); }
+  .card > summary:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; border-radius:8px; }
+  .card .t { font-weight:600; font-size:13.5px; line-height:1.35; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .card[open] .t { -webkit-line-clamp:unset; }
+  .card .sm { display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--faint); }
+  .card .sm .due.warn { color:var(--red); }
+  .card .sm .pg { width:48px; height:4px; border-radius:2px; background:var(--line); overflow:hidden; }
+  .card .sm .pg b { display:block; height:100%; background:var(--accent); }
+  .card .cbody { padding:0 10px 9px; border-top:1px solid var(--line); padding-top:7px; }
+  .btns { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; } .card button { margin:0; padding:1px 8px; font-size:12px; background:var(--card); color:var(--muted); border:1px solid var(--line); font-weight:500; }
+  .card button:hover { color:var(--ink); }
+  .card .delf { margin-left:auto; } .card button.tdel:hover { color:var(--red); border-color:#5a2a2a; }
+  .add { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; margin-bottom:16px; }
+  .add input[type=text] { flex:1; min-width:220px; } .add input[type=date] { width:145px; } .add button { margin:0; }
+  .stage-tabs { margin-bottom:14px; flex-wrap:wrap; }
+  .card:target { border-color:var(--accent); }
+  .tag.prog { color:var(--accent); border-color:#5a3f1f; }
+  .card .items { margin-top:6px; }
+  .card .items li { display:flex; align-items:center; gap:6px; padding:2px 0; border:0; font-size:13px; }
+  .card .items li.ok .it { color:var(--muted); text-decoration:line-through; }
+  .card .items .it { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .card .items button.chk, .card .items button.del { border:0; background:none; padding:0 2px; font-size:15px; line-height:1; color:var(--muted); }
+  .card .items li.ok button.chk { color:var(--accent); }
+  .card .items button.del { font-size:14px; opacity:.6; }
+  .card .item-add { display:flex; gap:4px; flex:1; }
+  .card .item-add input { padding:3px 7px; font-size:12.5px; }
+  .card .item-add button { padding:1px 9px; }
+</style>
+{%- endmacro %}

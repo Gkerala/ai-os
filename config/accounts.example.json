@@ -1,0 +1,8 @@
+{
+  "client_secret": "secrets/google_client_secret.json",
+  "accounts": [
+    {"role": "personal", "email": "you@example.com"},
+    {"role": "work", "email": ""},
+    {"role": "naver", "type": "imap", "email": "you@naver.com"}
+  ]
+}

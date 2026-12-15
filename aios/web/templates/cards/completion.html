@@ -1,0 +1,19 @@
+{# 개요 카드: completion #}{% set ov = card.data.ov %}
+<section id="completion"><h2><a href="/tasks/stats?period={{ ov.period }}">처리율</a> <span class="meta" style="letter-spacing:0;text-transform:none;font-weight:400">— {{ PERIOD_KO[ov.period] }} 기준</span><a class="more" href="/tasks/stats?period={{ ov.period }}">자세히</a></h2>
+  <p class="hint xw">기간 안에 끝낸 할 일 ÷ (안 끝난 할 일 + 기간 안 완료)</p>
+  {% set c = ov.completion %}{% set R = 46 %}{% set L = 2 * 3.14159 * R %}
+  <div class="donut">
+    <svg width="132" height="132" viewBox="0 0 120 120" role="img" aria-label="처리율 {{ c.pct }}%">
+      <circle cx="60" cy="60" r="{{ R }}" fill="none" stroke="var(--card2)" stroke-width="12"/>
+      <circle cx="60" cy="60" r="{{ R }}" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round"
+              stroke-dasharray="{{ '%.1f'|format(L * c.pct / 100) }} {{ '%.1f'|format(L) }}" transform="rotate(-90 60 60)"/>
+      <text x="60" y="67" text-anchor="middle" fill="var(--ink)" font-size="24" font-weight="700">{{ c.pct }}<tspan font-size="12">%</tspan></text>
+    </svg>
+    <div class="kv"><div><small>완료</small><b>{{ c.done }}</b></div><div><small>남음</small><b>{{ c.left }}</b></div></div>
+  </div>
+  <ul class="facts xw">
+    <li>범위 <b>{{ c.done + c.left }}</b>건 = {{ PERIOD_KO[ov.period] }} 안 완료 {{ c.done }} + 안 끝난 일 {{ c.left }}</li>
+    <li>안 끝난 일 중 진행 <b>{{ ov.pipeline.doing }}</b> · 검토 <b>{{ ov.pipeline.review }}</b> · 요청 <b>{{ ov.pipeline.todo }}</b></li>
+    <li>오늘 처리할 일(마감 오늘·지남) <b>{{ ov.board.today }}</b>건</li>
+  </ul>
+</section>

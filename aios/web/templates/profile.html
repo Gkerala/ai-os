@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}프로필 — ai-os{% endblock %}
+{% block crumb %}생활 › <b>프로필</b>{% endblock %}
+{% block body %}
+{# 배치: 스플릿 — 왼쪽 입력(기본 6칸 + 펼치는 상세 입력), 오른쪽 계산 결과(권장량·BMI·몸 지표) #}
+<div class="head"><div><h1>프로필</h1></div>
+  <span class="meta">권장 섭취량과 체중 목표 계산에만 써요. 이 PC의 DB에만 저장되고 밖으로 보내지 않아요.</span></div>
+{% if saved %}<div class="banner ok">저장했어요.</div>{% endif %}
+{% if error %}<div class="banner">{{ error }}</div>{% endif %}
+
+<div class="psplit">
+{% set rows_basic = [
+  ("sex", "성별", ("남" if prof.sex == "m" else "여") if prof.sex else None),
+  ("birth", "태어난 해", prof.birth),
+  ("height_cm", "키", ('%g cm'|format(prof.height_cm)) if prof.height_cm else None),
+  ("weight_kg", "몸무게", ('%g kg'|format(cur)) if cur else (('%g kg'|format(prof.weight_kg)) if prof.weight_kg else None)),
+  ("activity", "활동량", ACTIVITY_KO.get(prof.activity) if prof.activity else None),
+  ("goal", "목표", GOAL_KO.get(prof.goal) if prof.goal else None)] %}
+{% set rows_detail = [
+  ("target_kg", "목표 체중", ('%g kg'|format(prof.target_kg)) if prof.target_kg else None),
+  ("target_date", "목표 날짜", prof.target_date),
+  ("body_fat", "체지방률", ('%g %%'|format(prof.body_fat)) if prof.body_fat else None),
+  ("muscle_kg", "골격근량", ('%g kg'|format(prof.muscle_kg)) if prof.muscle_kg else None),
+  ("waist_cm", "허리둘레", ('%g cm'|format(prof.waist_cm)) if prof.waist_cm else None),
+  ("kcal_override", "하루 kcal 직접 정하기", ('%g kcal'|format(prof.kcal_override)) if prof.kcal_override else None),
+  ("diet_note", "식단 메모", prof.diet_note)] %}
+{% if not editing %}
+{# 보기 화면: 저장된 값을 장부처럼 보여 주고, 빈 칸은 그 칸으로 바로 가는 링크 #}
+<section class="pview" aria-labelledby="pv-h">
+  <div class="pvhead">
+    <h3 id="pv-h">저장된 프로필</h3>
+    <a class="btn pvedit" href="/profile?edit=1">수정</a>
+  </div>
+  {% set missing = rows_basic|selectattr(2, "none")|list %}
+  {% if missing %}<p class="pvwarn">{{ missing|map(attribute=1)|join(", ") }} 칸이 비어 있어서 하루 권장량을 계산하지 못해요.</p>{% endif %}
+  <h4>기본</h4>
+  <dl class="pvlist">
+    {% for key, label, val in rows_basic %}
+    <div{% if val is none %} class="empty"{% endif %}><dt>{{ label }}</dt>
+      <dd>{% if val is not none %}{{ val }}{% if key == "weight_kg" and last_weight %}<small>체중 기록 {{ last_weight.date[5:].replace('-', '/') }}</small>{% endif %}
+        {% else %}<a class="pvgo need" href="/profile?edit=1#f-{{ key }}">비어 있음, 넣기</a>{% endif %}</dd></div>
+    {% endfor %}
+  </dl>
+  <h4>상세</h4>
+  <dl class="pvlist">
+    {% for key, label, val in rows_detail %}
+    <div{% if val is none %} class="empty"{% endif %}><dt>{{ label }}</dt>
+      <dd{% if key == "diet_note" and val %} class="note"{% endif %}>{% if val is not none %}{{ val }}{% else %}<a class="pvgo" href="/profile?edit=1#f-{{ key }}">비어 있음</a>{% endif %}</dd></div>
+    {% endfor %}
+  </dl>
+  {% if prof.updated_at %}<p class="meta pvtime">마지막 저장 {{ prof.updated_at[5:10].replace('-', '/') }} {{ prof.updated_at[11:16] }}</p>{% endif %}
+</section>
+{% else %}
+<form method="post" action="/profile" class="pf">
+  <section class="pbasic" aria-labelledby="pb-h">
+    <h3 id="pb-h">기본 <span class="meta">{{ fill.basic }}/{{ fill.basic_n }}칸</span></h3>
+    <p class="meta pnote">이것만 채우면 하루 권장량이 계산돼요.</p>
+    <div class="fgrid">
+      <fieldset class="sexf" id="f-sex"><legend>성별</legend>
+        <div class="pick">{% for v, name in (("m", "남"), ("f", "여")) %}<label><input type="radio" name="sex" value="{{ v }}"{% if prof.sex == v %} checked{% endif %}><span>{{ name }}</span></label>{% endfor %}</div>
+      </fieldset>
+      <label>태어난 해 <input type="text" id="f-birth" name="birth" value="{{ prof.birth or '' }}" placeholder="1995 또는 1995-05-05" maxlength="10" inputmode="numeric"></label>
+      <label>키 <span class="unit"><input type="number" id="f-height_cm" name="height_cm" value="{{ '%g'|format(prof.height_cm) if prof.height_cm }}" min="100" max="250" step="0.1" inputmode="decimal"><i>cm</i></span></label>
+      <label>몸무게 <span class="unit"><input type="number" id="f-weight_kg" name="weight_kg" value="{{ '%g'|format(cur) if cur else '' }}" min="20" max="400" step="0.1" inputmode="decimal"><i>kg</i></span>
+        {% if last_weight %}<small>최근 체중 기록 {{ last_weight.date[5:].replace('-', '/') }} 값</small>{% endif %}</label>
+      <label class="span2">활동량 <select id="f-activity" name="activity"><option value="">고르기</option>{% for k, v in ACTIVITY_KO.items() %}<option value="{{ k }}"{% if prof.activity == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+      <fieldset class="span2" id="f-goal"><legend>목표</legend>
+        <div class="pick">{% for k, v in GOAL_KO.items() %}<label><input type="radio" name="goal" value="{{ k }}"{% if (prof.goal or 'keep') == k %} checked{% endif %}><span>{{ v }}</span></label>{% endfor %}</div>
+      </fieldset>
+    </div>
+    <label class="chk"><input type="checkbox" name="log_weight" value="1" checked> 몸무게를 바꾸면 오늘 체중 기록에도 남기기</label>
+  </section>
+
+  <details id="detail" class="pdetail"{% if open_detail %} open{% endif %}>
+    <summary><b>상세 입력</b> <span class="meta">{{ fill.detail }}/{{ fill.detail_n }}칸 · 목표 체중·몸 구성·식단 메모</span></summary>
+    <div class="dgroup">
+      <h4>체중 목표</h4>
+      <div class="fgrid">
+        <label>목표 체중 <span class="unit"><input type="number" id="f-target_kg" name="target_kg" value="{{ '%g'|format(prof.target_kg) if prof.target_kg }}" min="20" max="400" step="0.1" inputmode="decimal"><i>kg</i></span></label>
+        <label>목표 날짜 <input type="date" id="f-target_date" name="target_date" value="{{ prof.target_date or '' }}">
+          <small>{% if prof.target_date and prof.target_date <= today %}지난 날짜예요. 새로 정하거나 비워 두세요{% else %}정하면 주당 얼마나 바뀌어야 하는지 보여요{% endif %}</small></label>
+      </div>
+    </div>
+    <div class="dgroup">
+      <h4>몸 구성 <span class="meta">인바디 같은 측정값이 있으면</span></h4>
+      <div class="fgrid three">
+        <label>체지방률 <span class="unit"><input type="number" id="f-body_fat" name="body_fat" value="{{ '%g'|format(prof.body_fat) if prof.body_fat }}" min="3" max="70" step="0.1" inputmode="decimal"><i>%</i></span>
+          <small>넣으면 기초대사량을 제지방량으로 계산</small></label>
+        <label>골격근량 <span class="unit"><input type="number" id="f-muscle_kg" name="muscle_kg" value="{{ '%g'|format(prof.muscle_kg) if prof.muscle_kg }}" min="5" max="100" step="0.1" inputmode="decimal"><i>kg</i></span></label>
+        <label>허리둘레 <span class="unit"><input type="number" id="f-waist_cm" name="waist_cm" value="{{ '%g'|format(prof.waist_cm) if prof.waist_cm }}" min="40" max="200" step="0.1" inputmode="decimal"><i>cm</i></span></label>
+      </div>
+    </div>
+    <div class="dgroup">
+      <h4>식단</h4>
+      <div class="fgrid">
+        <label>하루 kcal 직접 정하기 <span class="unit"><input type="number" id="f-kcal_override" name="kcal_override" value="{{ '%g'|format(prof.kcal_override) if prof.kcal_override }}" min="800" max="6000" step="1" inputmode="numeric"><i>kcal</i></span>
+          <small>비워 두면 계산값을 써요</small></label>
+        <label class="span2">알레르기·못 먹는 음식·식단 메모 <textarea id="f-diet_note" name="diet_note" maxlength="300" rows="3" placeholder="예: 우유를 먹으면 배가 아픔, 저녁은 가볍게">{{ prof.diet_note or '' }}</textarea></label>
+      </div>
+    </div>
+  </details>
+  <div class="pfact">
+    <button type="submit" class="save">저장</button>
+    {% if prof %}<a class="meta" href="/profile">취소</a>{% endif %}
+  </div>
+</form>
+{% endif %}
+
+<div class="pside">
+  <section class="ptg" aria-label="하루 권장량">
+    <h3>하루 권장량</h3>
+    {% if tg %}
+    <p class="pk"><b>{{ '{:,}'.format(tg.kcal) }}</b> kcal</p>
+    <ul class="mac">
+      <li><span>탄수화물</span><b>{{ tg.carb }} g</b></li>
+      <li><span>단백질</span><b>{{ tg.protein }} g</b></li>
+      <li><span>지방</span><b>{{ tg.fat }} g</b></li>
+      <li><span>당</span><b>{{ tg.sugar }} g 이하</b></li>
+    </ul>
+    <p class="meta">{{ tg.basis.method }}{% if tg.basis.bmr %} · 기초대사량 {{ tg.basis.bmr }} kcal · 활동 포함 {{ tg.basis.tdee }} kcal{% endif %}{% if tg.basis.protein_per_kg %} · 단백질 {{ tg.basis.protein_per_kg }} g/kg{% endif %}</p>
+    <details class="how"><summary>계산 방법</summary>
+      <p class="meta">감량은 −20 %(최대 −1000 kcal), 증량은 +10 %(최대 +500 kcal). 기초대사량 아래로는 권하지 않아요. 지방 25 %, 당 10 %, 탄수화물은 나머지. 안내용 값이에요.</p></details>
+    {% else %}<p class="meta">왼쪽 기본 칸(성별·태어난 해·키·몸무게·활동량)을 채우면 계산돼요.</p>{% endif %}
+  </section>
+
+  <section class="pbody" aria-label="몸 지표">
+    <h3>몸 지표</h3>
+    <dl class="ledger">
+      <div><dt>BMI</dt><dd>{% if bmi %}{{ bmi.value }}<small>{{ bmi.band }} · 정상 {{ bmi.normal_lo }}–{{ bmi.normal_hi }} kg</small>{% else %}–<small>키와 몸무게가 필요해요</small>{% endif %}</dd></div>
+      {% if prof.waist_cm %}{% set lim = 90 if prof.sex == 'm' else 85 %}
+      <div><dt>허리둘레</dt><dd>{{ '%g'|format(prof.waist_cm) }} cm<small>{% if prof.sex %}{{ '복부비만 기준' if prof.waist_cm >= lim else '기준 안쪽' }} ({{ '남' if prof.sex == 'm' else '여' }} {{ lim }} cm){% else %}성별을 넣으면 기준과 비교해요{% endif %}</small></dd></div>{% endif %}
+      {% if prof.body_fat and cur %}
+      <div><dt>제지방량</dt><dd>{{ '%.1f'|format(cur * (1 - prof.body_fat / 100)) }} kg<small>체지방 {{ '%.1f'|format(cur * prof.body_fat / 100) }} kg</small></dd></div>{% endif %}
+      {% if prof.muscle_kg and cur %}
+      <div><dt>골격근 비율</dt><dd>{{ '%.1f'|format(100 * prof.muscle_kg / cur) }} %<small>골격근 {{ '%g'|format(prof.muscle_kg) }} kg</small></dd></div>{% endif %}
+      {% if prof.target_kg %}
+      <div><dt>목표까지</dt><dd>{% if cur %}{{ '%+.1f'|format(prof.target_kg - cur) }} kg{% else %}{{ '%g'|format(prof.target_kg) }} kg{% endif %}
+        <small>{% if st and st.need_per_week is not none %}{{ prof.target_date }}까지 주당 {{ '%+.2f'|format(st.need_per_week) }} kg{% elif st and st.eta %}지금 추세라면 {{ st.eta }}쯤{% else %}목표 {{ '%g'|format(prof.target_kg) }} kg{% endif %}</small></dd></div>{% endif %}
+    </dl>
+    <p class="meta plink"><a href="/weight">체중 그래프 보기</a></p>
+  </section>
+</div>
+</div>
+<script>
+  // 주소의 #detail·#f-칸이름: 상세 입력을 펼치고 그 칸으로 간다 (보기 화면의 '비어 있음' 링크, 체중 화면 링크)
+  (function () {
+    const h = location.hash.slice(1), det = document.getElementById("detail");
+    const el = h && document.getElementById(h);
+    if (!det || !el) return;
+    if (h === "detail" || det.contains(el)) det.open = true;
+    if (h !== "detail") {
+      el.scrollIntoView({block: "center"});
+      (el.matches("input, select, textarea") ? el : el.querySelector("input"))?.focus({preventScroll: true});
+    }
+  })();
+</script>
+<style>
+  .psplit { display:grid; grid-template-columns:minmax(0, 1fr) 320px; gap:16px; align-items:start; }
+  .pf { display:flex; flex-direction:column; gap:12px; margin:0; }
+  .pf h3 { margin:0; display:flex; align-items:baseline; gap:8px; } .pf h3 .meta { font-weight:400; }
+  .pnote { margin:2px 0 12px; }
+  .fgrid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px 16px; }
+  .fgrid.three { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .fgrid .span2 { grid-column:1 / -1; }
+  .pf label, .pf legend { margin:0; font-size:12.5px; color:var(--muted); }
+  .pf label { display:flex; flex-direction:column; gap:4px; }
+  .pf small { color:var(--faint); font-size:11.5px; }
+  .pf fieldset { border:0; padding:0; margin:0; min-width:0; } .pf legend { padding:0; margin-bottom:4px; }
+  .unit { position:relative; display:block; }
+  .unit input { width:100%; padding:8px 44px 8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink);
+    font:inherit; font-variant-numeric:tabular-nums; }
+  .unit i { position:absolute; right:10px; top:50%; transform:translateY(-50%); font-style:normal; color:var(--faint); font-size:12px; pointer-events:none; }
+  .pick { display:flex; gap:6px; flex-wrap:wrap; }
+  .pick label { flex-direction:row; position:relative; }
+  .pick input { position:absolute; opacity:0; width:1px; height:1px; }
+  .pick span { display:inline-block; padding:7px 16px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--muted); cursor:pointer; font-size:13.5px; }
+  .pick input:checked + span { border-color:var(--accent); color:var(--ink); background:var(--card2); }
+  .pick input:focus-visible + span { outline:2px solid var(--blue); outline-offset:2px; }
+  .chk { flex-direction:row !important; align-items:center; gap:8px !important; margin-top:14px !important; }
+
+  .pdetail { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:0 16px; }
+  .pdetail summary { padding:14px 0; list-style:none; display:flex; align-items:baseline; gap:10px; color:var(--ink); }
+  .pdetail summary::-webkit-details-marker { display:none; }
+  .pdetail summary::before { content:"+"; display:inline-block; width:18px; color:var(--accent); font-weight:700; font-size:16px; transition:transform .15s; }
+  .pdetail[open] summary::before { transform:rotate(45deg); }
+  .dgroup { border-top:1px solid var(--line); padding:12px 0 16px; }
+  .dgroup h4 { margin:0 0 10px; font-size:13.5px; display:flex; gap:8px; align-items:baseline; } .dgroup h4 .meta { font-weight:400; }
+  .pdetail textarea { min-height:72px; }
+  .pfact { display:flex; align-items:center; gap:16px; }
+  .save { margin:0; padding:9px 22px; }
+
+  /* 보기 화면: 장부 — 이름은 왼쪽, 값은 오른쪽 숫자 정렬, 빈 칸은 흐리게 + 넣기 링크 */
+  .pview { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px 14px; }
+  .pvhead { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .pvhead h3 { margin:0; }
+  .pvedit { margin:0; padding:7px 18px; }
+  .pvwarn { margin:12px 0 0; padding:9px 12px; border-left:3px solid var(--lamp); background:var(--lamp-dim); color:var(--ink); font-size:13px; border-radius:0 8px 8px 0; }
+  .pview h4 { margin:18px 0 4px; font-size:12.5px; color:var(--muted); font-weight:600; }
+  .pvlist { margin:0; }
+  .pvlist div { display:flex; justify-content:space-between; align-items:baseline; gap:16px; padding:9px 0; border-top:1px solid var(--line-soft); }
+  .pvlist dt { color:var(--muted); font-size:13.5px; flex:none; }
+  .pvlist dd { margin:0; text-align:right; font-weight:650; font-variant-numeric:tabular-nums; min-width:0; }
+  .pvlist dd small { display:block; font-weight:400; font-size:11.5px; color:var(--faint); }
+  .pvlist dd.note { font-weight:400; white-space:pre-wrap; text-align:left; max-width:65%; }
+  .pvlist .empty dt { color:var(--faint); }
+  main .pvlist .empty a.pvgo { color:var(--faint); font-weight:400; text-decoration:underline; text-underline-offset:3px; }
+  main .pvlist .empty a.pvgo:hover, main .pvlist .empty a.pvgo.need { color:var(--lamp); }
+  .pvtime { margin:10px 0 0; }
+
+  .pside { display:grid; gap:14px; }
+  .pside h3 { margin:0 0 6px; }
+  .pk { margin:0 0 6px; } .pk b { font-size:36px; font-weight:800; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .mac li { display:flex; justify-content:space-between; padding:6px 0; } .mac span { color:var(--muted); } .mac b { font-variant-numeric:tabular-nums; }
+  .how { margin-top:6px; } .how summary { font-size:12.5px; }
+  .ledger { margin:0; }
+  .ledger div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:9px 0; border-top:1px solid var(--line); }
+  .ledger div:first-child { border-top:0; }
+  .ledger dt { color:var(--muted); font-size:13px; flex:none; }
+  .ledger dd { margin:0; text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
+  .ledger dd small { display:block; font-weight:400; font-size:11.5px; color:var(--faint); }
+  .plink { margin:8px 0 0; }
+  .banner.ok { border-color:#2a5a35; color:var(--green); background:#11251a; }
+  @media (max-width:900px) { .psplit { grid-template-columns:minmax(0, 1fr); } }
+  @media (max-width:560px) { .fgrid, .fgrid.three { grid-template-columns:minmax(0, 1fr); } }
+</style>
+{% endblock %}

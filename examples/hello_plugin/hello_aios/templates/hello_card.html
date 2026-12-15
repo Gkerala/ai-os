@@ -1,0 +1,3 @@
+<section class="card" id="hello"><h2>인사</h2>
+  <p>{% if card.data.hello.data %}{{ card.data.hello.data.said_at[:16].replace("T", " ") }}에 인사했어요.{% else %}아직 인사 전이에요.{% endif %}</p>
+</section>

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}더보기 — ai-os{% endblock %}
+{% block crumb %}<b>더보기</b>{% endblock %}
+{% block body %}
+{# 폰 아래 탭에 없는 메뉴 모음 #}
+<section id="more"><ul class="more-list">
+  <li class="mh">일</li>
+  <li><a href="/brief">브리핑</a></li>
+  <li><a href="/mail">메일</a></li>
+  <li><a href="/calendar">일정</a></li>
+  <li><a href="/brief/missed">놓친 일{% if nav.missed %} <span class="tag warn">{{ nav.missed }}</span>{% endif %}</a></li>
+  <li><a href="/tasks/stats">진행 현황</a></li>
+  <li><a href="/progress">진행도</a></li>
+  <li><a href="/projects">프로젝트</a></li>
+  {% for x in nav.plugins %}<li><a href="{{ x.href }}">{{ x.title or x.label }}</a></li>{% endfor %}
+  {% if (nav.show.habits and nav.habits_on) or nav.show.diet or nav.show.supplements %}<li class="mh">생활</li>{% endif %}
+  {% if nav.show.habits and nav.habits_on %}<li><a href="/habits">습관</a></li>{% endif %}
+  {% if nav.show.diet %}<li><a href="/diet">식단</a></li><li><a href="/weight">체중</a></li><li><a href="/profile">프로필</a></li>{% endif %}
+  {% if nav.show.supplements %}<li><a href="/supplements">영양제{% if nav.supp_low %} <span class="tag warn">{{ nav.supp_low }}</span>{% endif %}</a></li>{% endif %}
+  <li class="mh">기록</li>
+  <li><a href="/vault">보관함</a></li>
+  {% if nav.show.diet %}<li><a href="/ask">물어보기</a></li>{% endif %}
+  <li><a href="/graph">그래프</a></li>
+  <li><a href="/record">새 기록</a></li>
+  <li class="mh">도구</li>
+  {% if nav.show.sysmon %}<li><a href="/tools/system">시스템</a></li>{% endif %}
+  {% if nav.settings_on %}<li><a href="/tools/settings">설정</a></li>{% endif %}
+</ul></section>
+<style>.more-list { list-style:none; margin:0; padding:0; } .more-list li { border-top:1px solid var(--line); } .more-list li:first-child { border-top:0; }
+.more-list li.mh { border-top:0; padding:14px 4px 2px; font-size:11px; color:var(--faint); font-weight:500; }
+.more-list a { display:block; padding:12px 4px; color:var(--ink); font-size:16px; }</style>
+{% endblock %}
