@@ -385,6 +385,12 @@ MIGRATIONS: list[str] = [
     ALTER TABLE foods ADD COLUMN sodium REAL CHECK (sodium IS NULL OR sodium >= 0);
     ALTER TABLE foods ADD COLUMN potassium REAL CHECK (potassium IS NULL OR potassium >= 0);
     """,
+    # 22: 음식 1개 무게 (사용자 요청 2026-12-15 — 식사 양을 '개'로도 넣기). g(마시는 것은 ml), NULL = 모름. 추가만.
+    #     모르면 1개 = 1인분(serving_g)으로 계산하고, '개'로 넣으며 1개 무게를 적으면 그 음식에 기억한다.
+    #     식사 기록(meals)은 그대로 g·ml로 저장한다.
+    """
+    ALTER TABLE foods ADD COLUMN piece_g REAL CHECK (piece_g IS NULL OR (piece_g >= 1 AND piece_g <= 3000));
+    """,
 ]
 
 

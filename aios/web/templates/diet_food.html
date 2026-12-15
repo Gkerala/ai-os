@@ -12,6 +12,7 @@
   <div class="drow"><label class="wide">이름 <input type="text" name="name" value="{{ f.name_ko }}" required maxlength="60"></label></div>
   <div class="drow">
     <label>1인분 <span class="u"><input type="number" name="serving_g" value="{{ f.serving_g|round(1) }}" min="1" max="3000" step="any" required> {{ 'ml' if f.liquid else 'g' }}</span></label>
+    <label>1개 <span class="u"><input type="hidden" name="piece" value="1"><input type="number" name="piece_g" value="{{ f.piece_g|round(1) if f.piece_g else '' }}" min="1" max="3000" step="any" placeholder="모름"> {{ 'ml' if f.liquid else 'g' }}</span></label>
     <label class="lq"><span class="u"><input type="checkbox" name="liquid" value="1"{% if f.liquid %} checked{% endif %}> 마시는 것(ml)</span></label>
     <label>kcal <input type="number" name="kcal" value="{{ f.kcal|round(1) }}" min="0" max="1000" step="any" required></label>
     <label>탄수 g <input type="number" name="carb" value="{{ f.carb|round(1) }}" min="0" max="100" step="any"></label>
@@ -25,6 +26,7 @@
     <label>칼륨 mg <input type="number" name="potassium" value="{{ f.potassium|round(0)|int if f.potassium is not none else '' }}" min="0" max="40000" step="any" placeholder="모름"></label>
     <p class="meta mnote">포장지 영양정보의 나트륨을 100 {{ 'ml' if f.liquid else 'g' }}당으로 넣어요. 비워 두면 영양소 합계에서 0으로 세요.</p>
   </div>
+  <p class="meta">1개 무게는 식사를 '개'로 넣을 때 써요. 비워 두면 1개 = 1인분으로 계산해요.</p>
   <p class="meta">{% if used %}이 음식을 쓴 식사 {{ used }}건의 이름·영양도 새 값으로 다시 계산돼요(양은 그대로, '마시는 것'을 바꾸면 단위 표시 g·ml도 함께).{% else %}아직 이 음식을 쓴 식사가 없어요.{% endif %}</p>
   <button type="submit" class="save">고친 값 저장</button>
   <a href="/diet?date={{ day }}" class="meta">저장하지 않고 돌아가기</a>

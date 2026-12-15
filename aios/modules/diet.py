@@ -78,7 +78,8 @@ def router(w: Web) -> APIRouter:
     def foods(request: Request, q: str = ""):
         c = open_conn(request)
         try:
-            return JSONResponse([{"id": f["id"], "name": f["name_ko"], "en": f["name_en"], "kcal": f["kcal"], "serving_g": f["serving_g"]}
+            return JSONResponse([{"id": f["id"], "name": f["name_ko"], "en": f["name_en"], "kcal": f["kcal"], "serving_g": f["serving_g"],
+                                  "piece_g": f.get("piece_g"), "liquid": bool(f.get("liquid"))}
                                  for f in diet.search(c, q, 15)])
         finally:
             c.close()
@@ -97,7 +98,7 @@ def router(w: Web) -> APIRouter:
 
     @r.post("/diet/meals")
     def add(request: Request, date: str = Form(""), meal: str = Form("lunch"), food_id: str = Form(""), food_name: str = Form(""),
-            amount: str = Form("1"), unit: str = Form("serving"), mode: str = Form("eaten")):
+            amount: str = Form("1"), unit: str = Form("serving"), mode: str = Form("eaten"), piece_g: str = Form("")):
         c = open_conn(request)
         try:
             d = date or dt.date.today().isoformat()
@@ -106,7 +107,7 @@ def router(w: Web) -> APIRouter:
             except ValueError as e:
                 return RedirectResponse(f"/diet?date={d}&error={_q(str(e))}#add", status_code=303)
             return run(lambda: diet.add_meal(c, d, meal, fid, amount, unit, eaten=(mode != "plan"),
-                                             via="plan" if mode == "plan" else "manual"), _date_back(d, f"meal-{meal}"))
+                                             via="plan" if mode == "plan" else "manual", piece_g=piece_g), _date_back(d, f"meal-{meal}"))
         finally:
             c.close()
 
@@ -155,10 +156,12 @@ def router(w: Web) -> APIRouter:
 
     @r.post("/diet/foods")
     def add_food(request: Request, name: str = Form(""), kcal: str = Form(""), carb: str = Form(""), protein: str = Form(""),
-                 fat: str = Form(""), sugar: str = Form(""), serving_g: str = Form(""), date: str = Form(""), liquid: str = Form("")):
+                 fat: str = Form(""), sugar: str = Form(""), serving_g: str = Form(""), date: str = Form(""), liquid: str = Form(""),
+                 piece_g: str = Form("")):
         c = open_conn(request)
         try:  # 체크하면 마시는 것, 안 하면 이름으로 정한다
-            return run(lambda: diet.add_custom_food(c, name, kcal, carb, protein, fat, sugar, serving_g, liquid=True if liquid else None),
+            return run(lambda: diet.add_custom_food(c, name, kcal, carb, protein, fat, sugar, serving_g, liquid=True if liquid else None,
+                                                    piece_g=piece_g),
                        _date_back(date or dt.date.today().isoformat(), "add"))
         finally:
             c.close()
@@ -179,13 +182,15 @@ def router(w: Web) -> APIRouter:
     @r.post("/diet/foods/{fid}")
     def food_save(request: Request, fid: int, name: str = Form(""), kcal: str = Form(""), carb: str = Form(""), protein: str = Form(""),
                   fat: str = Form(""), sugar: str = Form(""), serving_g: str = Form(""), date: str = Form(""), liquid: str = Form(""),
-                  sodium: str = Form(""), potassium: str = Form(""), minerals: str = Form("")):
+                  sodium: str = Form(""), potassium: str = Form(""), minerals: str = Form(""),
+                  piece_g: str = Form(""), piece: str = Form("")):
         c = open_conn(request)
         try:
             d = date or dt.date.today().isoformat()
             try:
                 diet.update_personal_food(c, fid, name, kcal, carb, protein, fat, sugar, serving_g, liquid=bool(liquid),
-                                          sodium=sodium, potassium=potassium, minerals=bool(minerals))
+                                          sodium=sodium, potassium=potassium, minerals=bool(minerals),
+                                          piece_g=piece_g, piece=bool(piece))
             except ValueError as e:
                 return RedirectResponse(f"/diet/foods/{fid}?date={d}&error={_q(str(e))}", status_code=303)
             except LookupError:
@@ -207,34 +212,48 @@ def router(w: Web) -> APIRouter:
     # ---- 음식 찾기 (옛 배달음식 칼로리 찾기, 사용자 요청 2026-12-13): 이름만 Claude로 보내 검색 → 확인 → 개인 영양표 + 식사 ----
     @r.post("/diet/delivery", response_class=HTMLResponse)
     def delivery(request: Request, date: str = Form(""), meal: str = Form(""), name: str = Form(""),
-                 amount: str = Form("1"), mode: str = Form("eaten")):
+                 amount: str = Form("1"), unit: str = Form("serving"), piece_g: str = Form(""), mode: str = Form("eaten")):
         c = open_conn(request)
         try:
             d = date or dt.date.today().isoformat()
             meal = meal if meal in diet.MEALS else _guess_meal()
+            unit = unit if unit in diet.UNITS else "serving"
             try:
                 res = diet.lookup_delivery(c, name, runner=_delivery_runner(w))
             except diet.LookupFailed as e:
                 return RedirectResponse(f"/diet?date={d}&error={_q(str(e))}#add", status_code=303)
             if res["food"]:  # 개인 영양표에 이미 있음 → Claude 없이 바로 넣는다
-                return run(lambda: diet.add_meal(c, d, meal, res["food"]["id"], amount, "serving", eaten=(mode != "plan"),
-                                                 via="plan" if mode == "plan" else "manual"), _date_back(d, f"meal-{meal}"))
+                try:
+                    diet.add_meal(c, d, meal, res["food"]["id"], amount, unit, eaten=(mode != "plan"),
+                                  via="plan" if mode == "plan" else "manual", piece_g=piece_g)
+                except (ValueError, LookupError) as e:
+                    return RedirectResponse(f"/diet?date={d}&error={_q(str(e))}#add", status_code=303)
+                return RedirectResponse(_date_back(d, f"meal-{meal}"), status_code=303)
             log.info("diet delivery: found")  # 음식 이름·값은 남기지 않는다
             return w.render(request, "diet_delivery.html", c, f=res["found"], asked=res["asked"], day=d, meal=meal,
-                            amount=amount, mode=mode, MEALS=diet.MEALS, MEAL_KO=diet.MEAL_KO)
+                            amount=amount, unit=unit, piece_g=piece_g, mode=mode, MEALS=diet.MEALS, MEAL_KO=diet.MEAL_KO,
+                            UNITS=diet.UNITS, UNIT_KO=diet.UNIT_KO)
         finally:
             c.close()
 
     @r.post("/diet/delivery/save")
     def delivery_save(request: Request, date: str = Form(""), meal: str = Form("lunch"), name: str = Form(""), asked: str = Form(""),
                       kcal: str = Form(""), carb: str = Form(""), protein: str = Form(""), fat: str = Form(""), sugar: str = Form(""),
-                      serving_g: str = Form(""), amount: str = Form("1"), mode: str = Form("eaten"), liquid: str = Form("")):
+                      serving_g: str = Form(""), amount: str = Form("1"), mode: str = Form("eaten"), liquid: str = Form(""),
+                      unit: str = Form("serving"), piece_g: str = Form("")):
         c = open_conn(request)
         try:
             d = date or dt.date.today().isoformat()
-            try:
+            unit = unit if unit in diet.UNITS else "serving"
+            try:  # 양이 틀렸으면 음식도 저장하지 않는다(1인분 무게는 add_ai_food가 다시 확인)
+                try:
+                    sg = float(serving_g.replace(",", "."))
+                except ValueError:
+                    sg = 100
+                diet.to_grams({"serving_g": sg, "piece_g": None}, amount, unit, piece_g if unit == "piece" else None)
                 fid = diet.add_ai_food(c, name, kcal, carb, protein, fat, sugar, serving_g, alias=asked, liquid=bool(liquid))
-                diet.add_meal(c, d, meal, fid, amount, "serving", eaten=(mode != "plan"), via="plan" if mode == "plan" else "manual")
+                diet.add_meal(c, d, meal, fid, amount, unit if unit in diet.UNITS else "serving", eaten=(mode != "plan"),
+                              via="plan" if mode == "plan" else "manual", piece_g=piece_g)
             except (ValueError, LookupError) as e:
                 return RedirectResponse(f"/diet?date={d}&error={_q(str(e))}#add", status_code=303)
             return RedirectResponse(_date_back(d, f"meal-{meal}"), status_code=303)

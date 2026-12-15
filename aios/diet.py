@@ -180,14 +180,15 @@ def get_food(conn: sqlite3.Connection, fid: int) -> dict | None:
 
 
 def add_custom_food(conn: sqlite3.Connection, name: str, kcal, carb, protein, fat, sugar=None, serving_g=None,
-                    liquid: bool | None = None, sodium=None, potassium=None) -> int:
-    """영양표에 없는 음식을 100 g당 값으로 직접 넣는다. liquid=None이면 이름으로 정한다."""
+                    liquid: bool | None = None, sodium=None, potassium=None, piece_g=None) -> int:
+    """영양표에 없는 음식을 100 g당 값으로 직접 넣는다. liquid=None이면 이름으로 정한다. piece_g = 1개 무게(선택)."""
     name = (name or "").strip()
     if not name or len(name) > 60:
         raise ValueError("음식 이름은 1~60자")
     vals = (_num(kcal, "칼로리", 0, 1000), _num(carb, "탄수화물", 0, 100, False) or 0, _num(protein, "단백질", 0, 100, False) or 0,
             _num(fat, "지방", 0, 100, False) or 0, _num(sugar, "당", 0, 100, False) or 0, _num(serving_g, "1인분", 1, 3000, False) or 100)
     na, k = _mineral(sodium, "나트륨"), _mineral(potassium, "칼륨")
+    pg = _num(piece_g, "1개 무게", 1, 3000, False)
     n = conn.execute("SELECT coalesce(max(id), 0) + 1 FROM foods").fetchone()[0]
     with conn:
         cur = conn.execute("INSERT INTO foods(name_ko, name_en, aliases, kcal, carb, protein, fat, sugar, serving_g, source, source_id, approx, liquid, created_at) "
@@ -195,6 +196,8 @@ def add_custom_food(conn: sqlite3.Connection, name: str, kcal, carb, protein, fa
                            (name, *vals, f"user:{n}", int(is_liquid(name) if liquid is None else bool(liquid)), _now()))
         if na is not None or k is not None:
             conn.execute("UPDATE foods SET sodium = ?, potassium = ? WHERE id = ?", (na, k, cur.lastrowid))
+        if pg is not None:
+            conn.execute("UPDATE foods SET piece_g = ? WHERE id = ?", (pg, cur.lastrowid))
     return cur.lastrowid
 
 
@@ -204,9 +207,11 @@ def is_personal(food: dict | None) -> bool:
 
 
 def update_personal_food(conn: sqlite3.Connection, fid: int, name: str, kcal, carb, protein, fat, sugar=None, serving_g=None,
-                         liquid: bool | None = None, sodium=None, potassium=None, minerals: bool = False) -> int:
+                         liquid: bool | None = None, sodium=None, potassium=None, minerals: bool = False,
+                         piece_g=None, piece: bool = False) -> int:
     """개인 음식 값을 고치고, 그 음식을 쓴 식사 기록의 이름·영양을 다시 계산한다. 반환: 다시 계산한 식사 수.
-    minerals=True면 나트륨·칼륨도 받은 값으로 바꾼다(비우면 모름). 고치기 화면이 보낸다."""
+    minerals=True면 나트륨·칼륨도 받은 값으로 바꾼다(비우면 모름). piece=True면 1개 무게도(비우면 모름 → 1인분으로 계산).
+    고치기 화면이 보낸다. 이미 넣은 식사의 양(g·ml)은 그대로다."""
     f = get_food(conn, fid)
     if not f:
         raise LookupError("음식 없음")
@@ -222,10 +227,13 @@ def update_personal_food(conn: sqlite3.Connection, fid: int, name: str, kcal, ca
             "protein": _num(protein, "단백질", 0, 100, False) or 0, "fat": _num(fat, "지방", 0, 100, False) or 0,
             "sugar": _num(sugar, "당", 0, 100, False) or 0, "serving_g": _num(serving_g, "1인분", 1, 3000, False) or 100}
     na, k = (_mineral(sodium, "나트륨"), _mineral(potassium, "칼륨")) if minerals else (None, None)
+    pg = _num(piece_g, "1개 무게", 1, 3000, False) if piece else None
     rows = conn.execute("SELECT id, grams FROM meals WHERE food_id = ?", (fid,)).fetchall()
     with conn:
         if minerals:
             conn.execute("UPDATE foods SET sodium = ?, potassium = ? WHERE id = ?", (na, k, fid))
+        if piece:
+            conn.execute("UPDATE foods SET piece_g = ? WHERE id = ?", (pg, fid))
         conn.execute("UPDATE foods SET name_ko = ?, kcal = ?, carb = ?, protein = ?, fat = ?, sugar = ?, serving_g = ? WHERE id = ?",
                      (name, vals["kcal"], vals["carb"], vals["protein"], vals["fat"], vals["sugar"], vals["serving_g"], fid))
         if liquid is not None:  # 마시는 것 표시를 바꾸면 그 음식을 쓴 식사의 단위 표시도 함께(양은 그대로)
@@ -243,17 +251,42 @@ def personal_foods(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in conn.execute("SELECT * FROM foods WHERE source = 'custom' AND source_id LIKE 'user:%' ORDER BY name_ko")]
 
 
-def to_grams(food: dict, amount, unit: str) -> float:
+UNITS = ("serving", "g", "ml", "piece")
+UNIT_KO = {"serving": "인분", "g": "g", "ml": "ml", "piece": "개"}
+
+
+def piece_weight(food: dict) -> tuple[float, bool]:
+    """1개 무게(g·ml)와 그것이 음식에 적힌 값인지. 모르면 1개 = 1인분 무게로 본다."""
+    pg = food.get("piece_g")
+    if pg:
+        return float(pg), True
+    return float(food.get("serving_g") or 100), False
+
+
+def to_grams(food: dict, amount, unit: str, piece_g=None) -> float:
+    """양 → g. 인분은 serving_g, 개는 1개 무게(piece_g 인자 > 음식의 piece_g > 1인분 무게)를 곱한다."""
     a = _num(amount, "양", 0.01, 5000)
     if unit == "serving":
         g = a * (food["serving_g"] or 100)
     elif unit in ("g", "ml"):
         g = a  # 액체는 1 ml ≈ 1 g로 계산(영양표가 100 g당이라)
+    elif unit == "piece":
+        pg = _num(piece_g, "1개 무게", 1, 3000, False)
+        g = a * (pg if pg is not None else piece_weight(food)[0])
     else:
-        raise ValueError("단위는 g·ml 또는 인분")
+        raise ValueError("단위는 인분·g·ml·개")
     if g > 5000:
         raise ValueError("한 번에 5 kg까지")
     return round(g, 1)
+
+
+def set_piece_weight(conn: sqlite3.Connection, fid: int, piece_g) -> float | None:
+    """음식의 1개 무게를 기억한다(내장 음식도 — CSV를 다시 넣어도 이 칸은 건드리지 않는다). 빈 값이면 그대로."""
+    pg = _num(piece_g, "1개 무게", 1, 3000, False)
+    if pg is not None:
+        with conn:
+            conn.execute("UPDATE foods SET piece_g = ? WHERE id = ?", (pg, fid))
+    return pg
 
 
 def nutrition(food: dict, grams: float) -> dict:
@@ -263,7 +296,8 @@ def nutrition(food: dict, grams: float) -> dict:
 
 # ---------- 식사 ----------
 def add_meal(conn: sqlite3.Connection, day: str | None, meal: str, food_id: int, amount, unit: str = "g",
-             eaten: bool = True, via: str = "manual", today: dt.date | None = None) -> int:
+             eaten: bool = True, via: str = "manual", today: dt.date | None = None, piece_g=None) -> int:
+    """unit: serving(인분)·g·ml·piece(개). '개'로 넣으며 piece_g(1개 무게)를 주면 그 음식에 기억한다."""
     d = parse_date(day, today)
     _check_window(d, today)
     if meal not in MEALS:
@@ -273,7 +307,9 @@ def add_meal(conn: sqlite3.Connection, day: str | None, meal: str, food_id: int,
     food = get_food(conn, int(food_id))
     if not food:
         raise LookupError("영양표에 없는 음식")
-    g = to_grams(food, amount, unit)
+    g = to_grams(food, amount, unit, piece_g if unit == "piece" else None)
+    if unit == "piece":
+        set_piece_weight(conn, food["id"], piece_g)
     n = nutrition(food, g)
     unit = "ml" if (food.get("liquid") or unit == "ml") else "g"  # 마시는 음식은 g·인분으로 넣어도 ml로 표시
     with conn:

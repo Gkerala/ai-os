@@ -131,7 +131,9 @@
     <label>끼니 <select name="meal" id="meal-sel">{% for m in MEALS %}<option value="{{ m }}"{% if m == default_meal %} selected{% endif %}>{{ MEAL_KO[m] }}</option>{% endfor %}</select></label>
     <label class="fname">음식 <input type="text" name="food_name" id="food-in" list="food-list" required autocomplete="off" placeholder="예: 쌀밥, 김치찌개, banana" maxlength="60"></label>
     <label class="amt">양 <input type="number" name="amount" value="1" min="0.01" step="any" inputmode="decimal" required>
-      <select name="unit" id="unit-sel" aria-label="단위"><option value="serving">인분</option><option value="g">g</option><option value="ml">ml</option></select></label>
+      <select name="unit" id="unit-sel" class="unit-sel" aria-label="단위"><option value="serving">인분</option><option value="g">g</option><option value="ml">ml</option><option value="piece">개</option></select></label>
+    <label class="pcbox">1개 무게 <span class="u"><input type="number" name="piece_g" id="piece-in" min="1" max="3000" step="any" inputmode="decimal" placeholder="모름"> <span class="pc-u">g</span></span></label>
+    <p class="meta pchint" id="piece-hint">'개'로 넣을 때 1개 무게를 비우면 음식에 적힌 1개 무게, 없으면 1인분 무게를 1개로 계산해요. 적으면 그 음식에 기억해요.</p>
     <fieldset class="mode"><legend class="sr">넣는 방식</legend>
       <label><input type="radio" name="mode" value="eaten" checked> 먹었음</label>
       <label><input type="radio" name="mode" value="plan"> 계획만</label></fieldset>
@@ -140,13 +142,15 @@
   <form method="post" action="/diet/delivery" class="manual dlv" id="dlv-form">
     <input type="hidden" name="date" value="{{ day }}"><input type="hidden" name="meal" value="{{ default_meal }}" class="meal-sync">
     <label class="fname">음식 찾기 <input type="text" name="name" required autocomplete="off" placeholder="예: 교촌 허니콤보, 스타벅스 카페라떼 톨" maxlength="60"></label>
-    <label class="amt">양 <input type="number" name="amount" value="1" min="0.01" step="any" inputmode="decimal" required> 인분</label>
+    <label class="amt">양 <input type="number" name="amount" value="1" min="0.01" step="any" inputmode="decimal" required>
+      <select name="unit" class="unit-sel" aria-label="단위"><option value="serving">인분</option><option value="g">g</option><option value="ml">ml</option><option value="piece">개</option></select></label>
+    <label class="pcbox">1개 무게 <span class="u"><input type="number" name="piece_g" min="1" max="3000" step="any" inputmode="decimal" placeholder="모름"> g·ml</span></label>
     <button type="submit">칼로리 찾기</button>
     <p class="meta">영양표에 없는 음식·음료는 이름만 Claude로 보내 웹에서 영양값을 찾아요(20~60초). 확인 뒤 내 영양표에 저장돼서 다음부터는 바로 넣어져요. 끼니는 위에서 고른 것을 써요.</p>
     <p class="meta busy" id="dlv-busy" hidden>찾는 중이에요…</p>
   </form>
-  <datalist id="food-list">{% for f in foods %}<option value="{{ f.name_ko }}"{% if f.liquid %} data-liquid="1"{% endif %}>{{ f.name_en or '' }} · {{ f.kcal|round|int }} kcal/100{{ 'ml' if f.liquid else 'g' }} · 1인분 {{ f.serving_g|int }}{{ 'ml' if f.liquid else 'g' }}</option>{% endfor %}</datalist>
-  <p class="hint">영양은 100 g당 내장 영양표(공공 데이터 {{ foods|length }}종)로 계산해요. 1인분 g은 음식마다 기본값이라 실제와 다르면 g으로, 우유·음료 같은 마시는 것은 알아서 ml로 바뀌어요(1 ml ≈ 1 g로 계산).</p>
+  <datalist id="food-list">{% for f in foods %}<option value="{{ f.name_ko }}"{% if f.liquid %} data-liquid="1"{% endif %} data-serving="{{ f.serving_g|round(1) }}"{% if f.piece_g %} data-piece="{{ f.piece_g|round(1) }}"{% endif %}>{{ f.name_en or '' }} · {{ f.kcal|round|int }} kcal/100{{ 'ml' if f.liquid else 'g' }} · 1인분 {{ f.serving_g|int }}{{ 'ml' if f.liquid else 'g' }}{% if f.piece_g %} · 1개 {{ f.piece_g|int }}{{ 'ml' if f.liquid else 'g' }}{% endif %}</option>{% endfor %}</datalist>
+  <p class="hint">영양은 100 g당 내장 영양표(공공 데이터 {{ foods|length }}종)로 계산해요. 1인분 g은 음식마다 기본값이라 실제와 다르면 g으로, 우유·음료 같은 마시는 것은 알아서 ml로 바뀌어요(1 ml ≈ 1 g로 계산). 달걀·빵처럼 세는 음식은 '개'로 넣고, 기록에는 g·ml로 저장돼요.</p>
   <details class="custom"><summary>영양표에 없는 음식 직접 추가</summary>
     <form method="post" action="/diet/foods" class="cf"><input type="hidden" name="date" value="{{ day }}">
       <label>이름 <input type="text" name="name" required maxlength="60"></label>
@@ -156,6 +160,7 @@
       <label>지방 g <input type="number" name="fat" min="0" max="100" step="any"></label>
       <label>당 g <input type="number" name="sugar" min="0" max="100" step="any"></label>
       <label>1인분 g·ml <input type="number" name="serving_g" min="1" max="3000" step="any" placeholder="100"></label>
+      <label>1개 g·ml <input type="number" name="piece_g" min="1" max="3000" step="any" placeholder="모름"></label>
       <label class="lq"><input type="checkbox" name="liquid" value="1"> 마시는 것(ml)</label>
       <span class="meta">값은 모두 100 g당, 마시는 것은 100 ml당 (포장지 영양성분표 기준). 체크 안 해도 이름이 음료면 ml로 알아봐요</span>
       <button type="submit">영양표에 추가</button></form>
@@ -210,6 +215,8 @@
   .manual label, .cf label { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); }
   .manual .fname { flex:1 1 220px; } .manual .fname input { width:100%; }
   .manual .amt { flex-direction:row; align-items:center; gap:6px; } .manual .amt input { width:80px; }
+  .manual .pcbox input { width:80px; } .manual .pcbox .u { display:flex; align-items:center; gap:6px; color:var(--ink); }
+  .manual .pchint { flex-basis:100%; margin:0; } .manual .pcbox[hidden], .manual .pchint[hidden] { display:none; }
   .mode { border:0; margin:0; padding:0; display:flex; gap:12px; } .mode label { flex-direction:row; align-items:center; color:var(--ink); font-size:14px; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
   .cf input { width:96px; } .cf label:first-child input { width:160px; }
@@ -316,6 +323,23 @@
     if (o.dataset.liquid && usel.value === 'g') usel.value = 'ml';
     else if (!o.dataset.liquid && usel.value === 'ml') usel.value = 'g';
   });
+  // '개'를 고르면 1개 무게 칸을 보인다. 음식을 고르면 아는 1개 무게(없으면 1인분)를 칸 안내로
+  document.querySelectorAll('.unit-sel').forEach(u => {
+    const f = u.form, box = f.querySelector('.pcbox'), hint = f.querySelector('.pchint');
+    const show = () => { const on = u.value === 'piece'; box.hidden = !on; if (hint) hint.hidden = !on; };
+    u.addEventListener('change', show); show();
+  });
+  const pin = document.getElementById('piece-in'), ph = document.getElementById('piece-hint');
+  const pieceInfo = () => {
+    const o = [...document.querySelectorAll('#food-list option')].find(x => x.value === fin.value.trim());
+    const u = o && o.dataset.liquid ? 'ml' : 'g';
+    document.querySelectorAll('#add .manual:not(.dlv) .pc-u').forEach(e => e.textContent = u);
+    if (!o) { pin.placeholder = '모름'; return; }
+    const pg = +o.dataset.piece, sv = +o.dataset.serving;
+    if (pg) { pin.placeholder = pg; ph.textContent = `비우면 이 음식에 적힌 1개 ${pg} ${u}${u === "g" ? "으로" : "로"} 계산해요. 다르면 적어 주세요(그 음식에 기억).`; }
+    else { pin.placeholder = sv; ph.textContent = `이 음식은 1개 무게를 몰라서, 비우면 1개 = 1인분(${sv} ${u})으로 계산해요. 1개 무게를 적으면 그 음식에 기억해요.`; }
+  };
+  fin && pin && fin.addEventListener('input', pieceInfo);
   const dlv = document.getElementById('dlv-form');
   dlv && dlv.addEventListener('submit', () => { document.getElementById('dlv-busy').hidden = false; dlv.querySelector('button').disabled = true; });
   // 사진: 줄여(긴 변 1280px JPEG) 보낸다. 다시 그리면서 위치 정보(EXIF)도 빠진다. 실패하면 원본으로 보낸다
