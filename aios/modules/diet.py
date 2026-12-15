@@ -56,7 +56,7 @@ def router(w: Web) -> APIRouter:
         return RedirectResponse(back, status_code=303)
 
     @r.get("/diet", response_class=HTMLResponse)
-    def page(request: Request, date: str | None = None, error: str | None = None):
+    def page(request: Request, date: str | None = None, error: str | None = None, note: str | None = None):
         c = open_conn(request)
         try:
             try:
@@ -67,7 +67,7 @@ def router(w: Web) -> APIRouter:
             return w.render(request, "diet.html", c, day=day, today=dt.date.today().isoformat(),
                             prev=(d - dt.timedelta(days=1)).isoformat(), next=(d + dt.timedelta(days=1)).isoformat(),
                             s=diet.summary(c, day), meals=diet.day_meals(c, day), foods=diet.all_foods(c), mine=diet.personal_foods(c),
-                            MEALS=diet.MEALS, MEAL_KO=diet.MEAL_KO, mobile=is_mobile(request), error=error,
+                            MEALS=diet.MEALS, MEAL_KO=diet.MEAL_KO, mobile=is_mobile(request), error=error, note=note,
                             habit=habits.auto_habit(c, "diet_meals"), default_meal=_guess_meal(),
                             nt=nutrients.intake(c, day, 1, nutrients.profile_sex(c)),
                             nt7=nutrients.intake(c, day, 7, nutrients.profile_sex(c)), fmt=nutrients.fmt)
@@ -96,6 +96,25 @@ def router(w: Web) -> APIRouter:
             raise ValueError(f"영양표에서 '{(food_name or '').strip()[:30]}'을(를) 못 찾았어요. 목록에서 고르거나 '음식 직접 추가'로 넣어 주세요")
         return f["id"]
 
+    def ensure_piece(c, fid: int, unit: str, piece_g: str) -> str | None:
+        """'개'로 넣는데 1개 무게를 비웠고 음식에도 없으면 Claude가 이름으로 추정해 기억한다. 추정했으면 화면 안내 문구.
+        추정 실패는 diet.LookupFailed → 화면이 1개 무게를 적어 달라고 한다."""
+        if unit != "piece" or (piece_g or "").strip():
+            return None
+        f = diet.get_food(c, fid)
+        if not f or f.get("piece_g"):
+            return None
+        pg = diet.estimate_piece(c, fid, runner=_piece_runner(w))
+        log.info("diet piece: estimated")  # 음식 이름·무게는 남기지 않는다
+        u = "ml" if f.get("liquid") else "g"
+        return f"'{f['name_ko']}' 1개 무게를 약 {pg:g} {u}으로 추정해 계산했어요. 다르면 음식 고치기에서 바꿔 주세요"
+
+    def _back_note(back: str, note: str | None) -> str:
+        if not note:
+            return back
+        path, _, frag = back.partition("#")
+        return f"{path}{'&' if '?' in path else '?'}note={_q(note)}" + (f"#{frag}" if frag else "")
+
     @r.post("/diet/meals")
     def add(request: Request, date: str = Form(""), meal: str = Form("lunch"), food_id: str = Form(""), food_name: str = Form(""),
             amount: str = Form("1"), unit: str = Form("serving"), mode: str = Form("eaten"), piece_g: str = Form("")):
@@ -104,10 +123,12 @@ def router(w: Web) -> APIRouter:
             d = date or dt.date.today().isoformat()
             try:
                 fid = resolve_food(c, food_id, food_name)
-            except ValueError as e:
+                note = ensure_piece(c, fid, unit, piece_g)
+            except (ValueError, diet.LookupFailed) as e:
                 return RedirectResponse(f"/diet?date={d}&error={_q(str(e))}#add", status_code=303)
             return run(lambda: diet.add_meal(c, d, meal, fid, amount, unit, eaten=(mode != "plan"),
-                                             via="plan" if mode == "plan" else "manual", piece_g=piece_g), _date_back(d, f"meal-{meal}"))
+                                             via="plan" if mode == "plan" else "manual", piece_g=piece_g),
+                       _back_note(_date_back(d, f"meal-{meal}"), note))
         finally:
             c.close()
 
@@ -222,13 +243,14 @@ def router(w: Web) -> APIRouter:
                 res = diet.lookup_delivery(c, name, runner=_delivery_runner(w))
             except diet.LookupFailed as e:
                 return RedirectResponse(f"/diet?date={d}&error={_q(str(e))}#add", status_code=303)
-            if res["food"]:  # 개인 영양표에 이미 있음 → Claude 없이 바로 넣는다
+            if res["food"]:  # 개인 영양표에 이미 있음 → Claude 없이 바로 넣는다(1개 무게를 모르면 그것만 추정)
                 try:
+                    note = ensure_piece(c, res["food"]["id"], unit, piece_g)
                     diet.add_meal(c, d, meal, res["food"]["id"], amount, unit, eaten=(mode != "plan"),
                                   via="plan" if mode == "plan" else "manual", piece_g=piece_g)
-                except (ValueError, LookupError) as e:
+                except (ValueError, LookupError, diet.LookupFailed) as e:
                     return RedirectResponse(f"/diet?date={d}&error={_q(str(e))}#add", status_code=303)
-                return RedirectResponse(_date_back(d, f"meal-{meal}"), status_code=303)
+                return RedirectResponse(_back_note(_date_back(d, f"meal-{meal}"), note), status_code=303)
             log.info("diet delivery: found")  # 음식 이름·값은 남기지 않는다
             return w.render(request, "diet_delivery.html", c, f=res["found"], asked=res["asked"], day=d, meal=meal,
                             amount=amount, unit=unit, piece_g=piece_g, mode=mode, MEALS=diet.MEALS, MEAL_KO=diet.MEAL_KO,
@@ -251,12 +273,14 @@ def router(w: Web) -> APIRouter:
                 except ValueError:
                     sg = 100
                 diet.to_grams({"serving_g": sg, "piece_g": None}, amount, unit, piece_g if unit == "piece" else None)
-                fid = diet.add_ai_food(c, name, kcal, carb, protein, fat, sugar, serving_g, alias=asked, liquid=bool(liquid))
+                fid = diet.add_ai_food(c, name, kcal, carb, protein, fat, sugar, serving_g, alias=asked, liquid=bool(liquid),
+                                       piece_g=piece_g or None)
+                note = ensure_piece(c, fid, unit, piece_g)  # 1개 무게를 비웠으면 이름으로 추정
                 diet.add_meal(c, d, meal, fid, amount, unit if unit in diet.UNITS else "serving", eaten=(mode != "plan"),
                               via="plan" if mode == "plan" else "manual", piece_g=piece_g)
-            except (ValueError, LookupError) as e:
+            except (ValueError, LookupError, diet.LookupFailed) as e:
                 return RedirectResponse(f"/diet?date={d}&error={_q(str(e))}#add", status_code=303)
-            return RedirectResponse(_date_back(d, f"meal-{meal}"), status_code=303)
+            return RedirectResponse(_back_note(_date_back(d, f"meal-{meal}"), note), status_code=303)
         finally:
             c.close()
 
@@ -461,6 +485,10 @@ def _photo_runner(w: Web):
 
 def _delivery_runner(w: Web):
     return w.delivery_runner or diet.run_claude_search
+
+
+def _piece_runner(w: Web):
+    return w.piece_runner or diet.run_claude_piece
 
 
 def _meal_day(c, mid: int) -> str:

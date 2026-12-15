@@ -13,6 +13,7 @@
   <span class="meta dn-links"><a href="/diet/log">지난 식사</a></span>
 </div>
 {% if error %}<div class="banner">{{ error }}</div>{% endif %}
+{% if note %}<div class="banner note">{{ note }}</div>{% endif %}
 
 <div class="dsplit">
   {# 왼쪽: 먹은 것 합계 vs 목표. 칼로리 막대는 탄·단·지가 낸 칼로리로 나눠 칠한다 #}
@@ -133,7 +134,7 @@
     <label class="amt">양 <input type="number" name="amount" value="1" min="0.01" step="any" inputmode="decimal" required>
       <select name="unit" id="unit-sel" class="unit-sel" aria-label="단위"><option value="serving">인분</option><option value="g">g</option><option value="ml">ml</option><option value="piece">개</option></select></label>
     <label class="pcbox">1개 무게 <span class="u"><input type="number" name="piece_g" id="piece-in" min="1" max="3000" step="any" inputmode="decimal" placeholder="모름"> <span class="pc-u">g</span></span></label>
-    <p class="meta pchint" id="piece-hint">'개'로 넣을 때 1개 무게를 비우면 음식에 적힌 1개 무게, 없으면 1인분 무게를 1개로 계산해요. 적으면 그 음식에 기억해요.</p>
+    <p class="meta pchint" id="piece-hint">'개'로 넣을 때 1개 무게를 비우면 음식에 적힌 1개 무게로, 없으면 Claude가 음식 이름으로 1개 무게를 추정해 계산해요(이름만 보냄). 적거나 추정한 무게는 그 음식에 기억해요.</p>
     <fieldset class="mode"><legend class="sr">넣는 방식</legend>
       <label><input type="radio" name="mode" value="eaten" checked> 먹었음</label>
       <label><input type="radio" name="mode" value="plan"> 계획만</label></fieldset>
@@ -168,6 +169,7 @@
 </section>
 
 <style>
+  .banner.note { border-left-color:var(--accent); color:var(--ink); background:transparent; outline:1px solid var(--line); }
   .daynav { display:flex; align-items:center; gap:6px; }
   .daynav a { padding:4px 10px; border:1px solid var(--line); border-radius:8px; color:var(--ink); }
   .daynav a.today { font-size:12.5px; color:var(--muted); }
@@ -334,10 +336,10 @@
     const o = [...document.querySelectorAll('#food-list option')].find(x => x.value === fin.value.trim());
     const u = o && o.dataset.liquid ? 'ml' : 'g';
     document.querySelectorAll('#add .manual:not(.dlv) .pc-u').forEach(e => e.textContent = u);
-    if (!o) { pin.placeholder = '모름'; return; }
+    if (!o) { pin.placeholder = '모르면 추정'; return; }
     const pg = +o.dataset.piece, sv = +o.dataset.serving;
     if (pg) { pin.placeholder = pg; ph.textContent = `비우면 이 음식에 적힌 1개 ${pg} ${u}${u === "g" ? "으로" : "로"} 계산해요. 다르면 적어 주세요(그 음식에 기억).`; }
-    else { pin.placeholder = sv; ph.textContent = `이 음식은 1개 무게를 몰라서, 비우면 1개 = 1인분(${sv} ${u})으로 계산해요. 1개 무게를 적으면 그 음식에 기억해요.`; }
+    else { pin.placeholder = '모르면 추정'; ph.textContent = `이 음식은 1개 무게를 몰라서, 비우면 Claude가 음식 이름으로 1개 무게를 추정해 계산하고 기억해요(이름만 보냄). 알면 적어 주세요.`; }
   };
   fin && pin && fin.addEventListener('input', pieceInfo);
   const dlv = document.getElementById('dlv-form');

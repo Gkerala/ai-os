@@ -53,7 +53,7 @@ def overview_cards(c, w: Web, request: Request | None, period: str) -> list[Card
 
 def create_app(db_path=db.DB_PATH, runner=claude.run, guard: bool = True, opens_log: Path | None = None,
                projects_root: Path | str | None = None, env: str | None = None, sampler=None,
-               run_jobs: bool = False, photo_runner=None, delivery_runner=None, calendar_writer=None,
+               run_jobs: bool = False, photo_runner=None, delivery_runner=None, piece_runner=None, calendar_writer=None,
                mail_collector=None, settings: dict | None = None) -> FastAPI:
     """run_jobs: 웹이 켜지면 jobs.start(코어·플러그인 주기 작업)를 뒤에서 돌린다. 테스트는 끔."""
     settings = {**load_settings(), **(settings or {})}  # settings: 테스트가 설정 일부를 바꿀 때
@@ -62,7 +62,7 @@ def create_app(db_path=db.DB_PATH, runner=claude.run, guard: bool = True, opens_
     w = Web(db_path=db_path, root=Path(projects_root) if projects_root else Path(settings["projects_root"]),
             env=env or settings["env"], runner=runner,
             sampler=sampler or sysmon.Sampler(),  # 테스트는 가짜(snapshot()만 있으면 됨)를 넣는다
-            opens_log=opens_log, photo_runner=photo_runner, delivery_runner=delivery_runner,
+            opens_log=opens_log, photo_runner=photo_runner, delivery_runner=delivery_runner, piece_runner=piece_runner,
             calendar_writer=calendar_writer, mail_collector=mail_collector)
 
     @asynccontextmanager

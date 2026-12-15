@@ -13,7 +13,7 @@
     <label>끼니 <select name="meal">{% for m in MEALS %}<option value="{{ m }}"{% if m == meal %} selected{% endif %}>{{ MEAL_KO[m] }}</option>{% endfor %}</select></label>
     <label>먹은 양 <span class="u"><input type="number" name="amount" id="d-amt" value="{{ amount }}" min="0.01" step="any" inputmode="decimal" required>
       <select name="unit" id="d-unit" aria-label="단위">{% for u in UNITS %}<option value="{{ u }}"{% if u == unit %} selected{% endif %}>{{ UNIT_KO[u] }}</option>{% endfor %}</select></span></label>
-    <label id="d-pbox"{% if unit != 'piece' %} hidden{% endif %}>1개 무게 <span class="u"><input type="number" name="piece_g" id="d-piece" value="{{ piece_g }}" min="1" max="3000" step="any" inputmode="decimal" placeholder="1인분과 같음"> <span class="d-u">{{ 'ml' if f.liquid else 'g' }}</span></span></label>
+    <label id="d-pbox"{% if unit != 'piece' %} hidden{% endif %}>1개 무게 <span class="u"><input type="number" name="piece_g" id="d-piece" value="{{ piece_g or f.piece_g or '' }}" min="1" max="3000" step="any" inputmode="decimal" placeholder="모르면 추정"> <span class="d-u">{{ 'ml' if f.liquid else 'g' }}</span></span></label>
   </div>
   <div class="drow">
     <label>1인분 <span class="u"><input type="number" name="serving_g" id="d-serv" value="{{ f.serving_g }}" min="1" max="3000" step="any" required> <span class="d-u">{{ 'ml' if f.liquid else 'g' }}</span></span></label>
@@ -25,7 +25,7 @@
     <label>당 g <input type="number" name="sugar" value="{{ f.sugar }}" min="0" max="100" step="any"></label>
   </div>
   <p class="meta">영양값은 100 <span class="d-u">{{ 'ml' if f.liquid else 'g' }}</span>당이에요. 1인분 약 <b id="d-total">{{ (f.kcal * f.serving_g / 100)|round|int }}</b> kcal, 먹은 양 약 <b id="d-eat">–</b> kcal.
-    <span id="d-phint"{% if unit != 'piece' %} hidden{% endif %}>1개 무게를 비우면 1개 = 1인분으로 계산하고, 적으면 이 음식에 기억해요.</span></p>
+    <span id="d-phint"{% if unit != 'piece' %} hidden{% endif %}>{% if f.piece_g %}1개 무게는 Claude가 찾은 근사값이에요. {% endif %}비우면 Claude가 이름으로 1개 무게를 추정해 계산하고, 이 음식에 기억해요.</span></p>
   <button type="submit" class="save">내 영양표에 저장하고 {{ '계획에' if mode == 'plan' else '먹은 것으로' }} 넣기</button>
   <a href="/diet?date={{ day }}#add" class="meta">저장하지 않고 돌아가기</a>
 </form>
@@ -42,8 +42,9 @@
   const s = document.getElementById('d-serv'), k = document.getElementById('d-kcal'), t = document.getElementById('d-total');
   const a = document.getElementById('d-amt'), u = document.getElementById('d-unit'), p = document.getElementById('d-piece'), e = document.getElementById('d-eat');
   const grams = () => { const n = +a.value || 0, sv = +s.value || 0;
-    return u.value === 'serving' ? n * sv : u.value === 'piece' ? n * ((+p.value) || sv) : n; };
-  const up = () => { t.textContent = Math.round((+k.value || 0) * (+s.value || 0) / 100); e.textContent = Math.round((+k.value || 0) * grams() / 100);
+    return u.value === 'serving' ? n * sv : u.value === 'piece' ? (+p.value ? n * (+p.value) : null) : n; };
+  const up = () => { t.textContent = Math.round((+k.value || 0) * (+s.value || 0) / 100);
+    const g = grams(); e.textContent = g === null ? '(1개 무게 추정 뒤 계산)' : Math.round((+k.value || 0) * g / 100);
     const on = u.value === 'piece'; document.getElementById('d-pbox').hidden = !on; document.getElementById('d-phint').hidden = !on; };
   [s, k, a, p].forEach(x => x.addEventListener('input', up)); u.addEventListener('change', up); up();
   const l = document.getElementById('d-liq');

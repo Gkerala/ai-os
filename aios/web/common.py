@@ -174,6 +174,7 @@ class Web:
     opens_log: Path | None = None
     photo_runner: Callable | None = None  # 식단 사진 분석기 (테스트는 가짜)
     delivery_runner: Callable | None = None  # 배달음식 영양 검색기 (테스트는 가짜)
+    piece_runner: Callable | None = None  # 1개 무게 추정기 (테스트는 가짜)
     calendar_writer: Callable | None = None  # role → 일정 추가용 Calendar 서비스 (테스트는 가짜)
     mail_collector: Callable | None = None  # conn → 메일 받기 결과 ('새 메일 받기' 버튼, 테스트는 가짜)
 

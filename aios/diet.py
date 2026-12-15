@@ -8,6 +8,8 @@
   음식 사진 한 장만 `claude -p`로 보내 음식 이름·양을 추정하고(영양표에 없는 음식은 100 g당 영양 추정값도 — 확인 뒤
   개인 영양표 user:ai:*에 저장, 사용자 요청 2026-12-15), 사진은 메모리에서만 쓰고 저장하지 않는다.
   체중·프로필·식사 기록은 함께 보내지 않는다. 영양은 내장 영양표로 계산한다.
+- 1개 무게 추정(사용자 요청 2026-12-15): '개'로 넣는데 1개 무게를 모르면 음식 이름 한 줄만 `claude -p`(웹 검색만)로 보내 추정하고
+  그 음식에 기억한다. 개수·양·끼니·체중·프로필은 보내지 않는다.
 """
 from __future__ import annotations
 
@@ -924,7 +926,18 @@ DELIVERY_INSTRUCTION = (
     "마시는 것(음료·우유·커피·주스·술 등)이면 liquid를 true로, 양은 ml로(100 ml를 100 g으로 보고 100 ml당 값을 per100g에) 적어라. "
     "100 g당 값을 못 찾으면 1인분 값을 1인분 양으로 나눠 계산해라. 음식이 아니면 found를 false로. 설명 없이 JSON만: "
     '{"found":true,"name":"교촌 허니콤보","liquid":false,"serving_g":550,"per100g":{"kcal":260,"carb":18,"protein":17,"fat":13,"sugar":5},'
-    '"basis":"출처나 근거 한 줄"}'
+    '"basis":"출처나 근거 한 줄"}\n'
+    "개수로 세어 먹는 음식(만두·까스·튀김·빵·떡·과일·과자·캔 음료 등)이면 1개(1조각·1캔)의 무게를 piece_g(g, 마시는 것은 ml)로도 "
+    "적어라. 개수로 세지 않는 음식이면 piece_g는 null."
+)
+
+# 1개 무게 추정 (사용자 요청 2026-12-15: '개'로 넣을 때 1개 무게를 모르면 Claude가 이름으로 추론).
+# 보내는 것은 음식 이름 한 줄뿐이다(양·개수·끼니·체중·프로필·식사 기록은 보내지 않음). 답은 그 음식의 piece_g에 기억한다.
+PIECE_INSTRUCTION = (
+    "아래는 한국에서 먹은 음식이나 음료의 이름이다. 이 음식 1개(1조각·1알·1캔·1봉 등 보통 세는 단위 하나)의 무게를 g으로 추정해라. "
+    "브랜드·제품명이 있거나 냉동·편의점 제품처럼 보이면 웹 검색으로 그 제품의 1개 무게(총중량 ÷ 개수)를 확인하고, 아니면 일반적인 크기로 "
+    "추정해라. 마시는 것이면 ml로 적어라. 설명 없이 JSON만: "
+    '{"piece_g":45,"basis":"근거 한 줄"}'
 )
 
 
@@ -932,7 +945,7 @@ class LookupFailed(RuntimeError):
     pass
 
 
-def run_claude_search(name: str, timeout: int = 240) -> str:
+def run_claude_search(name: str, timeout: int = 240, instruction: str = DELIVERY_INSTRUCTION, tag: str = "diet_delivery") -> str:
     """claude -p에 음식 이름만 보낸다. 웹 검색 도구만 허용, 빈 임시 폴더에서 실행, 세션 기록 남기지 않음."""
     from .claude import claude_bin, log_usage
     exe = claude_bin()
@@ -942,7 +955,7 @@ def run_claude_search(name: str, timeout: int = 240) -> str:
     env.pop("ANTHROPIC_API_KEY", None)
     with tempfile.TemporaryDirectory(prefix="aios-food-") as cwd:
         try:
-            r = subprocess.run([exe, "-p", DELIVERY_INSTRUCTION, "--output-format", "json",
+            r = subprocess.run([exe, "-p", instruction, "--output-format", "json",
                                 "--model", os.environ.get("AIOS_CLAUDE_MODEL", "sonnet"),
                                 "--tools", "WebSearch", "--allowedTools", "WebSearch", "--no-session-persistence"],
                                input="음식 이름: " + name, capture_output=True, text=True, encoding="utf-8",
@@ -954,7 +967,7 @@ def run_claude_search(name: str, timeout: int = 240) -> str:
     except json.JSONDecodeError:
         raise LookupFailed(f"검색 응답이 없어요 (exit {r.returncode})") from None
     ok = r.returncode == 0 and not data.get("is_error")
-    log_usage("diet_delivery", data, ok)  # 토큰·비용만(음식 이름 없음)
+    log_usage(tag, data, ok)  # 토큰·비용만(음식 이름 없음)
     if not ok:
         raise LookupFailed("검색이 실패했어요 (사용량 한도일 수 있어요)")
     return str(data.get("result") or "")
@@ -981,8 +994,48 @@ def parse_lookup(text: str, asked: str) -> dict:
     except ValueError as e:
         raise LookupFailed(f"검색 결과 값이 이상해요 ({e})") from None
     out["basis"] = str(d.get("basis") or "").strip()[:200]
+    out["piece_g"] = _piece_value(d.get("piece_g"))
     out["liquid"] = d.get("liquid") is True or (d.get("liquid") is None and is_liquid(out["name"]))
     return out
+
+
+def _piece_value(v) -> float | None:
+    """Claude가 준 1개 무게. 숫자가 아니거나 1~3000 밖이면 None."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return round(f, 1) if 1 <= f <= 3000 else None
+
+
+def run_claude_piece(name: str, timeout: int = 180) -> str:
+    return run_claude_search(name, timeout=timeout, instruction=PIECE_INSTRUCTION, tag="diet_piece")
+
+
+def estimate_piece(conn: sqlite3.Connection, fid: int, runner=run_claude_piece) -> float:
+    """음식의 1개 무게. 적힌 값이 있으면 그대로, 없으면 이름만 Claude에 보내 추정하고 그 음식에 기억한다.
+    추정하지 못하면 LookupFailed — 화면은 1개 무게를 적어 달라고 한다(1인분을 1개로 몰래 치지 않는다)."""
+    food = get_food(conn, int(fid))
+    if not food:
+        raise LookupError("영양표에 없는 음식")
+    if food.get("piece_g"):
+        return float(food["piece_g"])
+    name = food["name_ko"]
+    try:
+        text = runner(name)
+    except LookupFailed:
+        raise
+    except Exception as e:  # noqa: BLE001 - 실행기 오류도 같은 안내로
+        raise LookupFailed(f"1개 무게 추정 실패: {type(e).__name__}") from e
+    m = re.search(r"\{.*\}", text or "", re.S)
+    try:
+        pg = _piece_value(json.loads(m.group(0)).get("piece_g")) if m else None
+    except json.JSONDecodeError:
+        pg = None
+    if pg is None:
+        raise LookupFailed(f"'{name[:30]}' 1개 무게를 추정하지 못했어요. 1개 무게를 적어 주세요")
+    set_piece_weight(conn, food["id"], pg)
+    return pg
 
 
 def lookup_delivery(conn: sqlite3.Connection, name: str, runner=run_claude_search) -> dict:
@@ -999,12 +1052,12 @@ def lookup_delivery(conn: sqlite3.Connection, name: str, runner=run_claude_searc
 
 
 def add_ai_food(conn: sqlite3.Connection, name: str, kcal, carb, protein, fat, sugar, serving_g, alias: str = "",
-                liquid: bool | None = None) -> int:
+                liquid: bool | None = None, piece_g=None) -> int:
     """Claude가 찾은 음식을 개인 영양표에 넣는다(근사값 표시). 같은 이름이 있으면 그 id."""
     f = find_food(conn, name)
     if f:
         return f["id"]
-    fid = add_custom_food(conn, name, kcal, carb, protein, fat, sugar, serving_g, liquid=liquid)
+    fid = add_custom_food(conn, name, kcal, carb, protein, fat, sugar, serving_g, liquid=liquid, piece_g=piece_g)
     alias = _squash(alias)
     aliases = alias if alias and alias != _squash(name) else ""
     with conn:

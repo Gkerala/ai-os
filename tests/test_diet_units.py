@@ -26,9 +26,13 @@ def _meal(conn, mid):
     return dict(conn.execute("SELECT * FROM meals WHERE id = ?", (mid,)).fetchone())
 
 
-def client(tmp_path, runner=None):
+PIECE = json.dumps({"piece_g": 45, "basis": "합성 근거"})
+
+
+def client(tmp_path, runner=None, piece=None):
     return TestClient(create_app(tmp_path / "w.db", lambda *a: "없음", guard=False, projects_root=tmp_path / "none",
-                                 delivery_runner=runner or (lambda name: ANS)), follow_redirects=False)
+                                 delivery_runner=runner or (lambda name: ANS),
+                                 piece_runner=piece or (lambda name: PIECE)), follow_redirects=False)
 
 
 def test_to_grams_all_units():
@@ -130,7 +134,7 @@ def test_web_delivery_known_food_with_units(tmp_path):
     try:
         fid = diet.add_custom_food(conn, "합성 호빵", 200, 40, 6, 2, 10, 120)
         for data, grams in (({"unit": "g", "amount": "150"}, 150), ({"unit": "ml", "amount": "50"}, 50),
-                            ({"unit": "serving", "amount": "0.5"}, 60), ({"unit": "piece", "amount": "2"}, 240),
+                            ({"unit": "serving", "amount": "0.5"}, 60), ({"unit": "piece", "amount": "2"}, 90),  # 모름 → 추정 45 g
                             ({"unit": "piece", "amount": "3", "piece_g": "90"}, 270)):
             r = c.post("/diet/delivery", data={"date": today, "meal": "snack", "name": "합성 호빵", **data})
             assert r.status_code == 303 and "error" not in r.headers["location"], data
@@ -184,3 +188,76 @@ def test_web_food_edit_piece(tmp_path):
     finally:
         conn.close()
     assert c.get("/diet/foods?q=합성 쿠키").json()[0]["piece_g"] == 12
+
+
+# ---------- 1개 무게 추정 (사용자 요청 2026-12-15: 모르면 Claude가 이름으로 추론) ----------
+def test_estimate_piece_sends_only_name_and_remembers(conn):
+    fid = diet.add_custom_food(conn, "합성 생선까스", 230, 20, 12, 11, 1, 200)
+    sent = []
+    assert diet.estimate_piece(conn, fid, runner=lambda name: sent.append(name) or PIECE) == 45
+    assert sent == ["합성 생선까스"] and diet.get_food(conn, fid)["piece_g"] == 45
+    assert diet.estimate_piece(conn, fid, runner=lambda name: 1 / 0) == 45  # 기억한 값이 있으면 다시 묻지 않음
+
+
+@pytest.mark.parametrize("answer", ["모름", '{"piece_g": null}', '{"piece_g": 0}', '{"piece_g": 9000}', '{"piece_g": "x"}'])
+def test_estimate_piece_bad_answers(conn, answer):
+    fid = diet.add_custom_food(conn, "합성 떡꼬치", 230, 50, 4, 1, 3, 150)
+    with pytest.raises(diet.LookupFailed):
+        diet.estimate_piece(conn, fid, runner=lambda name: answer)
+    assert diet.get_food(conn, fid)["piece_g"] is None
+
+
+def test_parse_lookup_piece():
+    d = json.loads(ANS)
+    assert diet.parse_lookup(json.dumps({**d, "piece_g": 60}), "찐빵")["piece_g"] == 60
+    assert diet.parse_lookup(ANS, "찐빵")["piece_g"] is None
+    assert diet.parse_lookup(json.dumps({**d, "piece_g": -3}), "찐빵")["piece_g"] is None
+
+
+def test_web_manual_piece_unknown_is_estimated(tmp_path):
+    sent = []
+    c = client(tmp_path, piece=lambda name: sent.append(name) or PIECE)
+    today = dt.date.today().isoformat()
+    conn = db.connect(tmp_path / "w.db")
+    try:
+        diet.add_custom_food(conn, "합성 흰살생선까스", 240, 20, 12, 12, 1, 200)
+        r = c.post("/diet/meals", data={"date": today, "meal": "snack", "food_name": "합성 흰살생선까스", "amount": "5", "unit": "piece"})
+        assert r.status_code == 303 and "note=" in r.headers["location"] and "error" not in r.headers["location"]
+        assert sent == ["합성 흰살생선까스"]
+        row = conn.execute("SELECT grams, kcal FROM meals ORDER BY id DESC LIMIT 1").fetchone()
+        assert tuple(row) == (225, 540)  # 5개 × 45 g, 1인분(200 g)으로 치지 않음
+        assert "45 g" in c.get(r.headers["location"], headers=PC).text
+        # 다음부터는 기억한 무게, 다시 묻지 않음
+        c.post("/diet/meals", data={"date": today, "meal": "snack", "food_name": "합성 흰살생선까스", "amount": "2", "unit": "piece"})
+        assert sent == ["합성 흰살생선까스"]
+    finally:
+        conn.close()
+
+
+def test_web_manual_piece_estimate_fails_asks_weight(tmp_path):
+    c = client(tmp_path, piece=lambda name: "모름")
+    today = dt.date.today().isoformat()
+    r = c.post("/diet/meals", data={"date": today, "meal": "snack", "food_name": "쌀밥", "amount": "2", "unit": "piece"})
+    assert r.status_code == 303 and "error=" in r.headers["location"]
+    conn = db.connect(tmp_path / "w.db")
+    try:
+        assert conn.execute("SELECT count(*) FROM meals").fetchone()[0] == 0  # 1인분으로 몰래 넣지 않음
+    finally:
+        conn.close()
+
+
+def test_web_delivery_prefills_found_piece(tmp_path):
+    ans = json.dumps({**json.loads(ANS), "piece_g": 70})
+    c = client(tmp_path, runner=lambda name: ans)
+    today = dt.date.today().isoformat()
+    r = c.post("/diet/delivery", data={"date": today, "meal": "dinner", "name": "찐빵", "amount": "3", "unit": "piece"})
+    assert r.status_code == 200 and 'value="70' in r.text
+    form = {"date": today, "meal": "dinner", "name": "합성 찐빵", "asked": "찐빵", "kcal": "200", "serving_g": "240", "mode": "eaten"}
+    r = c.post("/diet/delivery/save", data={**form, "amount": "3", "unit": "piece", "piece_g": ""})  # 비우면 추정(45)
+    assert r.status_code == 303 and "note=" in r.headers["location"]
+    conn = db.connect(tmp_path / "w.db")
+    try:
+        assert conn.execute("SELECT grams FROM meals ORDER BY id DESC LIMIT 1").fetchone()[0] == 135
+        assert diet.find_food(conn, "합성 찐빵")["piece_g"] == 45
+    finally:
+        conn.close()
