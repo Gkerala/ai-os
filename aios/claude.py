@@ -3,6 +3,8 @@
 - 사용량: 호출마다 logs/claude_usage.jsonl 한 줄.
 - 한도 도달·실행 실패는 ClaudeUnavailable → 호출한 쪽이 축소 브리핑으로 대체.
 - 모델: 환경변수 AIOS_CLAUDE_MODEL (기본 sonnet).
+- LEAN_FLAGS: 사용자의 MCP 커넥터·플러그인·설정을 싣지 않는다. 안 붙이면 "1+1" 한 번에도
+  도구 정의로 13만 토큰 넘게 들고, 붙이면 3천 토큰대(2026-12-16 측정).
 """
 from __future__ import annotations
 
@@ -17,6 +19,7 @@ from . import ROOT
 from .proc import NO_WINDOW
 
 USAGE_LOG = ROOT / "logs" / "claude_usage.jsonl"
+LEAN_FLAGS = ["--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]
 LIMIT_MARKERS = ("usage limit", "limit reached", "rate limit", "out of extra usage", "credit balance")
 
 
@@ -62,7 +65,7 @@ def run(prompt: str, instruction: str, purpose: str, timeout: int = 900) -> str:
     try:
         r = subprocess.run(
             [exe, "-p", instruction, "--output-format", "json", "--model", os.environ.get("AIOS_CLAUDE_MODEL", "sonnet"),
-             "--tools", ""],
+             "--tools", "", *LEAN_FLAGS],
             input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=timeout, env=env, cwd=str(ROOT),
             creationflags=NO_WINDOW,
         )

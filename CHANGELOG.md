@@ -2,6 +2,11 @@
 
 버전은 0.x(완성 전). 업데이트마다 `aios/__init__.py`의 `__version__`과 같은 번호로 적는다.
 
+## 0.43.3 — claude -p 호출을 가볍게 (2026-12-16)
+- 모든 `claude -p` 호출(메일 분류·요약·번역, 음식 사진, 음식 찾기)에 `--strict-mcp-config --setting-sources "" --no-session-persistence`를
+  붙임(`claude.LEAN_FLAGS`). 사용자의 MCP 커넥터·플러그인·설정이 같이 실려 호출 한 번이 13만 토큰을 넘던 것이 3천~1만 토큰대로 줄었다.
+  메일 분류 세션 기록도 더는 디스크에 남지 않는다.
+
 ## 0.43.2 — 음식 찾기 응답 읽기 고침 (2026-12-15)
 - `claude -p --output-format json`이 감싼 JSON 대신 답 글자만 내보낼 때 음식 찾기·1개 무게 추정이 "검색 결과를 읽지 못했어요"로
   실패하던 문제를 고침. 두 모양 모두 읽는다(`diet._cli_result`).

@@ -839,7 +839,7 @@ def _photo_prompt(names: list[str]) -> str:
 
 def run_claude_image(image: bytes, media_type: str, text: str, timeout: int = 180) -> str:
     """claude -p에 사진(메모리)과 지시문만 보낸다. 사진은 파일로 쓰지 않는다. 도구 없음, 빈 임시 폴더에서 실행."""
-    from .claude import claude_bin, log_usage
+    from .claude import LEAN_FLAGS, claude_bin, log_usage
     exe = claude_bin()
     if not exe:
         raise PhotoError("claude 실행 파일을 찾지 못했어요")
@@ -852,7 +852,7 @@ def run_claude_image(image: bytes, media_type: str, text: str, timeout: int = 18
         try:
             r = subprocess.run([exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                                 "--model", os.environ.get("AIOS_CLAUDE_MODEL", "sonnet"), "--tools", "",
-                                "--no-session-persistence"],  # 세션 기록(사진 포함)을 디스크에 남기지 않음
+                                *LEAN_FLAGS],  # 세션 기록(사진 포함)을 디스크에 남기지 않음
                                input=json.dumps(msg) + "\n", capture_output=True, text=True, encoding="utf-8",
                                timeout=timeout, env=env, cwd=cwd, creationflags=NO_WINDOW)
         except (OSError, subprocess.TimeoutExpired) as e:
@@ -947,7 +947,7 @@ class LookupFailed(RuntimeError):
 
 def run_claude_search(name: str, timeout: int = 240, instruction: str = DELIVERY_INSTRUCTION, tag: str = "diet_delivery") -> str:
     """claude -p에 음식 이름만 보낸다. 웹 검색 도구만 허용, 빈 임시 폴더에서 실행, 세션 기록 남기지 않음."""
-    from .claude import claude_bin
+    from .claude import LEAN_FLAGS, claude_bin
     exe = claude_bin()
     if not exe:
         raise LookupFailed("claude 실행 파일을 찾지 못했어요")
@@ -957,7 +957,7 @@ def run_claude_search(name: str, timeout: int = 240, instruction: str = DELIVERY
         try:
             r = subprocess.run([exe, "-p", instruction, "--output-format", "json",
                                 "--model", os.environ.get("AIOS_CLAUDE_MODEL", "sonnet"),
-                                "--tools", "WebSearch", "--allowedTools", "WebSearch", "--no-session-persistence"],
+                                "--tools", "WebSearch", "--allowedTools", "WebSearch", *LEAN_FLAGS],
                                input="음식 이름: " + name, capture_output=True, text=True, encoding="utf-8",
                                timeout=timeout, env=env, cwd=cwd, creationflags=NO_WINDOW)
         except (OSError, subprocess.TimeoutExpired) as e:

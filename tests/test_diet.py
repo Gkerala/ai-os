@@ -499,6 +499,7 @@ def test_claude_command_has_no_session_persistence(monkeypatch, conn):
     assert diet.analyze_photo(conn, b"\xff\xd8x", "image/jpeg") == []
     cmd = calls["cmd"]
     assert "--no-session-persistence" in cmd and cmd[cmd.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in cmd and cmd[cmd.index("--setting-sources") + 1] == ""
     msg = json.loads(calls["kw"]["input"])
     content = msg["message"]["content"]
     assert [b["type"] for b in content] == ["image", "text"]
@@ -628,3 +629,22 @@ def test_mobile_nutrient_bars_not_grid_rows(tmp_path):
     assert ".ntab td.bar { flex:1 0 100%" in page and ".nbar { min-width:120px; }" in page
     # base.html의 진행 막대 .bar(높이 5px·overflow hidden)가 막대 칸(td.bar)에 걸려 폰에서 잘렸다 → 표 안에서 되돌림
     assert ".ntab .bar { width:40%; min-width:200px; height:auto; overflow:visible;" in page
+
+
+def test_claude_run_skips_user_mcp_and_settings(monkeypatch):
+    """claude -p에 사용자 커넥터·플러그인·설정이 실리면 호출마다 13만 토큰이 넘게 든다."""
+    import subprocess
+    from aios import claude
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"result": "ok"}), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(claude, "claude_bin", lambda: "claude")
+    monkeypatch.setattr(claude, "log_usage", lambda *a, **k: None)
+    claude.run("합성 입력", "지시", "test")
+    cmd = seen["cmd"]
+    assert "--strict-mcp-config" in cmd and cmd[cmd.index("--setting-sources") + 1] == ""
+    assert "--no-session-persistence" in cmd
