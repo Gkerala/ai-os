@@ -62,7 +62,10 @@ def test_new_tasks_get_area(tmp_path):
     assert hid and c.execute("SELECT area FROM tasks WHERE id = ?", (tid,)).fetchone()[0] == "life"
 
 
-def _seed(c):
+def _seed(c, base: dt.datetime = NOW):
+    """base: 이 날짜를 NOW 자리로 보고 완료 시각을 옮긴다. 화면 테스트는 실제 오늘을 넘긴다
+    (완료 칸이 실제 시계로 최근 7일만 보여서, 고정 날짜면 날이 지나면 깨진다 — 2026-12-16에 깨짐)."""
+    shift = base - NOW
     ids = {}
     for title, area, status, upd in [
         ("영상 A", "work", "todo", "2026-12-10T10:00:00+09:00"),
@@ -73,6 +76,7 @@ def _seed(c):
         ("메일 F", "mail", "done", "2026-12-07T10:00:00+09:00"),
     ]:
         tid = tasks.add(c, title, now=NOW, area=area)
+        upd = (dt.datetime.fromisoformat(upd) + shift).isoformat(timespec="seconds")
         c.execute("UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?", (status, upd, tid))
         ids[title] = tid
     c.commit()
@@ -101,7 +105,7 @@ def client(tmp_path):
 def test_board_filters_apply_to_all_columns(tmp_path):
     path, c = client(tmp_path)
     conn = db.connect(path)
-    _seed(conn)
+    _seed(conn, dt.datetime.now(NOW.tzinfo))
     conn.close()
     page = c.get("/tasks?tag=급함").text
     assert "영상 A" in page and "영상 B" not in page and "메일 E" not in page
