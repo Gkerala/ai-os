@@ -235,7 +235,7 @@ def _cfg(*accs):
     return AccountsConfig(client_secret=None, accounts=tuple(accs))
 
 
-def test_collect_all_only_imap_and_errors_isolated(conn):
+def test_collect_all_only_imap_and_errors_isolated(conn, monkeypatch):
     good = Account("naver", "me@example.com", "imap", "imap.example.com")
     bad = Account("naver2", "you@example.com", "imap", "imap.example.com")
     gm = Account("personal", "p@example.com")
@@ -246,6 +246,8 @@ def test_collect_all_only_imap_and_errors_isolated(conn):
         assert acc.kind == "imap"
         return imap.ReadOnlyMailbox(server({1: (raw("<a@x>"), "", 5)}))
 
+    real_collect = imap.collect  # 첫 수집 7일 창을 NOW 기준으로 — 날짜가 지나도 같게
+    monkeypatch.setattr(imap, "collect", lambda *a, now=None: real_collect(*a, now=now or NOW))
     out = imap.collect_all(conn, _cfg(gm, good, bad), opener)
     assert set(out) == {"naver", "naver2"}
     assert out["naver"]["new"] == 1
