@@ -245,7 +245,7 @@ def test_backfill_gmail_and_imap(tmp_path):
 
     from aios.collect import imap
     from aios.google_auth import Account
-    from tests.test_imap import raw, server
+    from tests.test_imap import NOW as MAIL_NOW, raw, server  # 합성 IMAP 메일 날짜 기준
 
     spec = importlib.util.spec_from_file_location("bf", Path(__file__).parent.parent / "scripts" / "backfill_bodies.py")
     bf = importlib.util.module_from_spec(spec)
@@ -263,14 +263,14 @@ def test_backfill_gmail_and_imap(tmp_path):
     assert bf.fill_gmail(c, "personal", since, FakeGmail([m])) == {"filled": 1, "gone": 1}
     # IMAP: 먼저 수집(본문 저장)한 뒤 본문을 지워 '예전 메일'처럼 만들고 다시 채운다
     fake = server({1: (raw("<a@x>", body="네이버 본문입니다"), "", 5)})
-    imap.collect(c, "naver", "n@example.com", imap.ReadOnlyMailbox(fake))
+    imap.collect(c, "naver", "n@example.com", imap.ReadOnlyMailbox(fake), now=MAIL_NOW)
     c.execute("DELETE FROM email_bodies WHERE account = 'naver'")
     c.commit()
     acc = Account("naver", "n@example.com", "imap", "imap.example.com")
-    assert bf.fill_imap(c, acc, NOW - dt.timedelta(days=30), imap.ReadOnlyMailbox(fake)) == {"filled": 1}
+    assert bf.fill_imap(c, acc, MAIL_NOW - dt.timedelta(days=30), imap.ReadOnlyMailbox(fake)) == {"filled": 1}
     assert c.execute("SELECT body FROM email_bodies WHERE account = 'naver'").fetchone()[0] == "네이버 본문입니다"
     assert not [x for x in fake.calls if isinstance(x, tuple) and x[0] == "WRITE"]
-    assert bf.fill_imap(c, acc, NOW - dt.timedelta(days=30), imap.ReadOnlyMailbox(fake)) == {"filled": 0}
+    assert bf.fill_imap(c, acc, MAIL_NOW - dt.timedelta(days=30), imap.ReadOnlyMailbox(fake)) == {"filled": 0}
 
 
 # ---- 검증 지적 반영 ----

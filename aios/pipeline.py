@@ -1,4 +1,4 @@
-"""매일 실행 흐름: 수집(메일·일정·프로젝트) → 분류 → 브리핑 생성·저장 → logs/runs.jsonl.
+"""매일 실행 흐름: 수집(메일·일정·플러그인 collect 훅) → 분류 → 브리핑 생성·저장 → logs/runs.jsonl.
 
 Claude 한도·실행 실패면 분류 없이 축소 브리핑(미분류 메일 목록)을 저장하고, 다음 실행 때 미분류 메일을 다시 분류한다.
 """
@@ -9,9 +9,9 @@ import json
 import sqlite3
 from pathlib import Path
 
-from . import ROOT, claude
+from . import ROOT, claude, modules
 from .brief import build, classify
-from .collect import calendar, gmail, imap, projects
+from .collect import calendar, gmail, imap
 
 RUN_LOG = ROOT / "logs" / "runs.jsonl"
 
@@ -31,7 +31,8 @@ def run(conn: sqlite3.Connection, cfg, settings: dict, gmail_factory=gmail.build
     now = now or dt.datetime.now().astimezone()
     mail = collect_mail(conn, cfg, gmail_factory, imap_opener)
     cal = calendar.collect_all(conn, cfg, calendar_factory, now.date())
-    proj = projects.collect(conn, Path(settings["projects_root"]))
+    modules.setup(settings)
+    list(modules._collect("collect", conn, settings))  # 플러그인 수집(프로젝트 현황 등). 실패해도 브리핑은 만든다
     accounts, errors = {}, {}
     for role in [a.role for a in cfg.accounts]:
         bad = [r for r in (mail.get(role, {}), cal.get(role, {})) if "error" in r]
@@ -58,7 +59,7 @@ def run(conn: sqlite3.Connection, cfg, settings: dict, gmail_factory=gmail.build
     build.save(conn, b)
     from .db import set_state
     set_state(conn, "last_run_at", now.isoformat(timespec="seconds"))
-    rec = {"at": now.isoformat(timespec="seconds"), "mail": mail, "calendar": cal, "projects": len(proj),
+    rec = {"at": now.isoformat(timespec="seconds"), "mail": mail, "calendar": cal, "projects": conn.execute("SELECT count(*) FROM projects").fetchone()[0],
            "classify": cls, "status": status, "top3": len(b["top3"]), "reply_needed": len(b["reply_needed"])}
     log_path.parent.mkdir(exist_ok=True)
     with log_path.open("a", encoding="utf-8") as f:

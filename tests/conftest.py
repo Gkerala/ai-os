@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from aios import config, tasks
+from aios import config, plugins, tasks
 from aios.web import app as web_app
+
+plugins.bundled()  # 저장소 안 플러그인(aios_health 등)을 테스트에서 import 할 수 있게
 
 
 @pytest.fixture(autouse=True)

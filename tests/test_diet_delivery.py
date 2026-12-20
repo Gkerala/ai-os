@@ -6,7 +6,8 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from aios import db, diet
+from aios import db
+from aios_health import diet
 from aios.web.app import create_app
 
 PC = {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}

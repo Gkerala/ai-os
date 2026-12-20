@@ -10,9 +10,9 @@
 """
 from __future__ import annotations
 
-from . import brief, diet, habits, record, supplements, tasks, tools
+from . import brief, record, tasks, tools
 
-CORE = [brief, tasks, habits, diet, supplements, record, tools]
+CORE = [brief, tasks, record, tools]  # 습관·식단·영양제는 plugins/health
 MODULES = list(CORE)  # 코어 + 플러그인. setup()이 플러그인을 붙인다
 _loaded_for: tuple | None = None
 _core_items: dict | None = None
@@ -97,4 +97,12 @@ def project_sections(c) -> list:
     out: list = []
     for cards in _collect("project_sections", c):
         out.extend(cards or [])
+    return out
+
+
+def plugin_nav_info(c, visible) -> dict:
+    """왼쪽 메뉴 숫자 배지 등: 플러그인 nav_info(c, visible) 결과를 합친다."""
+    out: dict = {}
+    for d in _collect("nav_info", c, visible):
+        out.update(d or {})
     return out

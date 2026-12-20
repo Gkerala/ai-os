@@ -3,7 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aios import db, prefs
-from aios.modules import habits as habits_module
+from aios_health import habits_web as habits_module
 from aios.web.app import create_app
 
 

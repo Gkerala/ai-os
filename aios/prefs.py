@@ -11,11 +11,7 @@ import sqlite3
 ITEMS: dict[str, tuple[str, str, bool, bool, bool]] = {
     "brief":    ("브리핑·놓친 일", "모듈", True, True, False),
     "tasks":    ("할 일",          "모듈", True, True, False),
-    "habits":   ("습관",           "모듈", True, True, True),
-    "diet":     ("식단",           "모듈", True, True, True),    # 건강 데이터 — 원격 보임을 끌 수 있어야 함 (CLAUDE.md 2절)
-    "supplements": ("영양제",      "모듈", True, True, True),    # 건강 데이터 — 원격 보임을 끌 수 있음
     "record":   ("세컨드 브레인",  "모듈", True, True, False),
-    "sysmon":   ("시스템 모니터",  "도구", True, False, True),   # 원격 기본 숨김 (PRD v2 F24)
 }
 
 

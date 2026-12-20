@@ -235,7 +235,9 @@ def _cfg(*accs):
     return AccountsConfig(client_secret=None, accounts=tuple(accs))
 
 
-def test_collect_all_only_imap_and_errors_isolated(conn):
+def test_collect_all_only_imap_and_errors_isolated(conn, monkeypatch):
+    real = imap.collect
+    monkeypatch.setattr(imap, "collect", lambda *a, **k: real(*a, now=NOW, **k))  # 합성 메일 날짜(NOW) 기준
     good = Account("naver", "me@example.com", "imap", "imap.example.com")
     bad = Account("naver2", "you@example.com", "imap", "imap.example.com")
     gm = Account("personal", "p@example.com")

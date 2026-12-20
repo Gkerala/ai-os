@@ -1,9 +1,8 @@
 """주기 작업과 밖 데이터 캐시(DB `ext_cache`).
 
 원칙: 화면 요청(GET) 중에는 밖 폴더를 읽거나 git·네트워크를 쓰지 않는다. 화면은 캐시만 본다.
-- 코어: 프로젝트 현황(projects_root 아래 STATE.md) — 웹을 켤 때 + 30분마다
 - 메일 받기 + 분류: 메일 화면 버튼
-- 플러그인: on_start / periodic / refresh 훅 (aios/plugins.py)
+- 플러그인: on_start / periodic / refresh 훅 (aios/plugins.py) — 프로젝트 현황(plugins/projects)도 이것으로 돈다
 """
 from __future__ import annotations
 
@@ -18,7 +17,6 @@ from . import db
 
 log = logging.getLogger("aios.jobs")
 EVERY = 30 * 60  # 초. 주기 작업 간격
-_lock = threading.Lock()  # 코어 주기 작업
 
 
 def _now() -> str:
@@ -41,28 +39,6 @@ def get(c: sqlite3.Connection, key: str) -> dict:
     if not r:
         return {"data": None, "fetched_at": None, "error": None}
     return {"data": json.loads(r["json"]), "fetched_at": r["fetched_at"], "error": r["error"]}
-
-
-def run_projects(c: sqlite3.Connection, root: Path | str) -> None:
-    """프로젝트 현황(F4): STATE.md 읽기만(git 없음). 설계 v2 표대로 웹 시작 때 + 30분마다도 — 브리핑을 기다리지 않게 (0.11.3)."""
-    from .collect import projects as proj
-    proj.collect(c, Path(root))
-
-
-def refresh_core(db_path, root: Path | str) -> None:
-    """코어 주기 작업 한 번(웹 시작 때·30분마다): 프로젝트 현황. 동시에 두 번 돌지 않는다."""
-    if not _lock.acquire(blocking=False):
-        return
-    try:
-        c = db.connect(db_path)
-        try:
-            run_projects(c, root)
-        except Exception:  # noqa: BLE001
-            log.exception("주기 작업 실패: projects")
-        finally:
-            c.close()
-    finally:
-        _lock.release()
 
 
 # ---------- 메일 받기 + 분류 (메일 화면 버튼, 0.33.0 받기 / 0.34.0 분류도 — 사용자 결정 2026-12-14) ----------
@@ -168,22 +144,19 @@ def _modules():
 
 
 def run_all(db_path, root: Path | str) -> None:
-    """한 번 전부('지금 새로 고침' /jobs/refresh): 코어 + 플러그인 refresh."""
+    """한 번 전부('지금 새로 고침' /jobs/refresh): 플러그인 refresh."""
     from .plugins import call_all
-    refresh_core(db_path, root)
     call_all(_modules(), "refresh", db_path, root)
 
 
 def start(db_path, root: Path | str, every: int = EVERY) -> threading.Thread:
-    """웹 시작 때 코어 작업과 플러그인 on_start를 한 번, 그 뒤로는 every초마다 코어 작업과 플러그인 periodic."""
+    """웹 시작 때 플러그인 on_start를 한 번, 그 뒤로는 every초마다 플러그인 periodic."""
     from .plugins import call_all
     stop = threading.Event()
 
     def loop():
-        refresh_core(db_path, root)
         call_all(_modules(), "on_start", db_path, root)
         while not stop.wait(every):
-            refresh_core(db_path, root)
             call_all(_modules(), "periodic", db_path, root)
 
     t = threading.Thread(target=loop, name="aios-jobs", daemon=True)

@@ -87,7 +87,7 @@ copy config\accounts.example.json config\accounts.json
 ```
 
 패키지는 `MODULES` 목록을 내고, 각 모듈은 필요한 것만 정의한다: 메뉴(`NAV`), 화면(`router`), 개요 카드(`cards`),
-설정 항목(`PREF`), 템플릿 폴더(`TEMPLATES`), 주기 작업(`on_start`·`periodic`·`refresh`), 프로젝트 화면 칸(`project_sections`),
+설정 항목(`PREF`), 템플릿 폴더(`TEMPLATES`), 주기 작업(`on_start`·`periodic`·`refresh`), 브리핑 수집(`collect`), 프로젝트 화면 칸(`project_sections`),
 진행도 링크(`progress_links`). 전체 목록은 [`aios/plugins.py`](aios/plugins.py), 동작하는 예는 [`examples/hello_plugin`](examples/hello_plugin).
 
 ```
@@ -95,6 +95,9 @@ copy config\accounts.example.json config\accounts.json
 ```
 
 코어가 업데이트되면 `git pull`만 하면 된다. 플러그인은 그대로 둔다.
+
+저장소 안 `plugins/` 폴더의 플러그인(건강 `plugins/health` · 시스템 모니터 `plugins/sysmon` · 프로젝트 `plugins/projects`)은
+설정 없이 늘 같이 읽힌다(`aios/plugins.py`의 `BUNDLED`). 화면 주소는 그대로다.
 
 ## 테스트
 ```

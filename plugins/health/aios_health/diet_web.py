@@ -13,10 +13,11 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from starlette.datastructures import UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from .. import diet, habits, nutrients
-from ..web.common import Card, Web
+from . import diet, habits, nutrients
+from aios.web.common import Card, Web
 
 ID = "diet"
+PREF = ("식단", "모듈", True, True, True)  # 건강 데이터 — 원격 보임을 끌 수 있어야 함 (CLAUDE.md 2절)
 log = logging.getLogger("aios.diet")
 MOBILE_UA = ("Android", "iPhone", "iPad", "Mobile")
 

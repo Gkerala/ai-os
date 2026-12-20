@@ -5,7 +5,8 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from aios import db, habits, tasks
+from aios import db, tasks
+from aios_health import habits
 from aios.web.app import create_app
 
 NOW = dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.timezone(dt.timedelta(hours=9)))

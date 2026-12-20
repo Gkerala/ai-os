@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import datetime as dt
+from pathlib import Path
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import diet, habits, nutrients, prefs, supplements
-from ..web.common import Card, Web
+from aios import prefs
+from . import diet, habits, nutrients, supplements
+from aios.web.common import Card, Web
 
 ID = "habits"
+PREF = ("습관", "모듈", True, True, True)
+TEMPLATES = Path(__file__).parent / "templates"  # 건강 플러그인 템플릿 전부
 
 
 def _back(back: str) -> str:
@@ -166,3 +170,9 @@ def router(w: Web) -> APIRouter:
             c.close()
 
     return r
+
+
+def nav_info(c, visible) -> dict:
+    """왼쪽 메뉴 숫자 배지(base.html의 nav.habits_left·nav.supp_low)."""
+    return {"habits_left": habits.left_today(c) if visible("habits") else 0,
+            "supp_low": supplements.low_count(c) if visible("supplements") else 0}
