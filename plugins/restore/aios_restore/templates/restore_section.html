@@ -1,0 +1,7 @@
+{# /projects 아래 복원 프로젝트 칸 (플러그인 project_sections). 주기 작업 캐시만 읽는다 #}
+{% set restore = card.data.restore %}{% set fetched_at = card.data.fetched_at %}
+<section class="wide" id="restore-all" style="margin-top:14px"><h2>복원 프로젝트 <span class="big">{{ restore|length }}</span>{% if fetched_at %}<span class="meta" style="letter-spacing:0;text-transform:none;font-weight:400"> — {{ fetched_at[:16].replace("T", " ") }} 읽음</span>{% endif %}</h2>
+  <ul>{% for r in restore %}<li><a href="/restore/{{ r.name }}"><b>{{ r.short or r.title }}</b></a> <span class="tag">{{ r.stage }}</span>{% if r.progress and r.progress.total %} <span class="tag">개선 {{ r.progress.done }}/{{ r.progress.total }} · {{ r.progress.pct }}%</span>{% endif %}
+    {% if r.next %}<div class="meta">다음: {{ r.next }}</div>{% endif %}{% if r.last_date %}<div class="meta">마지막 커밋 {{ r.last_date }}{% if r.last_commit %} — {{ r.last_commit }}{% endif %}</div>{% endif %}</li>
+  {% else %}<li class="meta">없음</li>{% endfor %}</ul>
+</section>

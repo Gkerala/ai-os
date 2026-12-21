@@ -1,0 +1,45 @@
+{# 개요 카드: 롤 휴면. card.data.lol = lol.view() — 계정마다 한 줄, 휴면이 가까운 순 #}{% set L = card.data.lol %}
+<style>
+  .lol-acc { padding:8px 0; border-top:1px solid var(--line-soft); }
+  .lol-acc:first-of-type { border-top:0; }
+  .lol-top { display:flex; align-items:baseline; gap:8px; }
+  .lol-top .nm { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .lol-top .tr { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .lol-top b { margin-left:auto; font-size:22px; line-height:1; color:var(--lvl, var(--muted)); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .lol-top b small { font-size:12px; font-weight:400; color:var(--muted); }
+  .lol-bank { display:grid; grid-template-columns:repeat(var(--cap), 1fr); gap:2px; margin:6px 0 4px; }
+  .lol-bank i { height:10px; border-radius:2px; background:var(--card2); }
+  .lol-bank i.on { background:var(--lvl); }
+  .lol-sub { color:var(--muted); font-size:12px; }
+</style>
+<section id="lol"><h2><a href="/lol">롤 휴면</a>{% if L.error %} <span class="alert">확인 필요</span>{% endif %}<a class="more" href="/lol">자세히</a></h2>
+  {% if not L.accounts %}
+    <p class="hint">Riot ID를 넣으면 계정마다 솔랭 휴면까지 남은 날을 셈해요. <a href="/lol">설정하기</a></p>
+  {% else %}
+    {% if L.error %}<p class="hint" style="color:var(--red)">{{ L.error }}</p>{% endif %}
+    {% for a in L.accounts %}{% set d = a.decay %}{% set g = a.data %}
+    {% set lvl = {'red':'var(--red)','yellow':'var(--yellow)','green':'var(--green)'}[d.level] if d and d.applies else 'var(--muted)' %}
+    <div class="lol-acc" style="--lvl:{{ lvl }}">
+      <div class="lol-top"><span class="nm" title="{{ a.riot_id }}">{{ a.name }}</span>
+        {% if g %}<span class="tr">{{ g.tier_ko or "배치 전" }}{% if g.tier in ['IRON','BRONZE','SILVER','GOLD','PLATINUM','EMERALD','DIAMOND'] %} {{ g.rank }}{% endif %}{% if g.lp is not none %} {{ g.lp }} LP{% endif %}</span>{% endif %}
+        {% if d and d.applies %}<b>{{ d.days_int }}<small>일{{ "+" if not d.exact }}</small></b>{% endif %}</div>
+      {% if d and d.applies %}
+        <div class="lol-bank" style="--cap:{{ d.cap }}" role="img" aria-label="{{ a.name }} 저축 {{ d.days_left }}일 / 최대 {{ d.cap }}일">
+          {% for i in range(d.cap) %}<i class="{{ 'on' if i < d.days_left }}"></i>{% endfor %}</div>
+        <div class="lol-sub">
+          {%- if not d.exact %}{{ d.days_int }}~{{ d.days_max|int }}일 (기록이 적어 범위로 셈)
+          {%- elif d.days_left > 0 %}{{ d.decay_at }}쯤 휴면 시작
+          {%- else %}휴면 중, 하루 {{ d.lp_per_day }} LP씩 줄어요{% endif %}</div>
+      {% elif g %}
+        <div class="lol-sub">다이아 미만은 휴면이 없어요</div>
+      {% endif %}
+      {% if g %}
+        <div class="lol-sub">마지막 판 <b style="color:var(--ink)">{{ g.last_game or "기록 없음" }}</b>{% if g.last_ago %} ({{ g.last_ago }}){% endif %}</div>
+      {% else %}
+        <div class="lol-sub" {% if a.error %}style="color:var(--red)"{% endif %}>{{ a.error or "아직 받아 오지 않았어요" }}</div>
+      {% endif %}
+      {% if a.error and g %}<div class="lol-sub" style="color:var(--red)">지난 값이에요: {{ a.error }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  {% endif %}
+</section>

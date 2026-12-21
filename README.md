@@ -72,7 +72,7 @@ copy config\accounts.example.json config\accounts.json
 | 키 | 기본값 | 뜻 |
 |---|---|---|
 | `brief_time` | `"08:00"` | 매일 브리핑 시각(24시간). 바꾸면 `setup_task.ps1` 다시 실행 |
-| `projects_root` | `""` | 프로젝트 현황을 읽을 폴더. 비우면 안 씀 |
+| `projects_root` | `""` | 프로젝트 현황을 읽을 폴더. 복원 현황은 그 아래 `restore/<폴더>/docs/restore/`를 읽음. 비우면 둘 다 안 씀 |
 | `web_remote` | `false` | `true`면 Tailscale 기기에서도 열림 |
 | `web_port` | `8765` | 웹 포트 |
 | `env` | `"prod"` | `"dev"`면 화면에 '개발' 표시, 작업 스케줄러 등록 거부 (개발용 사본 폴더에) |
@@ -96,8 +96,9 @@ copy config\accounts.example.json config\accounts.json
 
 코어가 업데이트되면 `git pull`만 하면 된다. 플러그인은 그대로 둔다.
 
-저장소 안 `plugins/` 폴더의 플러그인(건강 `plugins/health` · 시스템 모니터 `plugins/sysmon` · 프로젝트 `plugins/projects`)은
-설정 없이 늘 같이 읽힌다(`aios/plugins.py`의 `BUNDLED`). 화면 주소는 그대로다.
+저장소 안 `plugins/` 폴더의 플러그인(건강 `plugins/health` · 시스템 모니터 `plugins/sysmon` · 프로젝트 `plugins/projects` ·
+복원 현황 `plugins/restore` · 롤 솔랭 휴면 `plugins/lol`)은 설정 없이 늘 같이 읽힌다(`aios/plugins.py`의 `BUNDLED`). 화면 주소는 그대로다.
+롤 휴면은 `/lol` 화면에서 계정과 Riot API 키를 넣어야 동작한다(키는 `secrets/riot_api_key.txt`에만 저장). 폴더를 지우면 그 기능이 사라진다.
 
 ## 테스트
 ```

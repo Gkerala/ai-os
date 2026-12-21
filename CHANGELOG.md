@@ -2,6 +2,12 @@
 
 버전은 0.x(완성 전). 업데이트마다 `aios/__init__.py`의 `__version__`과 같은 번호로 적는다.
 
+## 0.45.0 — 복원 프로젝트·롤 전적을 저장소 안 플러그인으로 (2026-12-21)
+- 복원 프로젝트(`/restore`)와 롤 전적(`/lol`)을 개인 플러그인에서 코어 저장소의 `plugins/restore`·`plugins/lol`로 옮김.
+  설정 없이 늘 읽힌다(`plugins.BUNDLED`). 화면 주소·DB·동작은 그대로.
+- 복원 폴더는 개인 경로 대신 설정의 `projects_root` 아래 `restore/`를 읽는다. `projects_root`가 비어 있으면 복원 섹션은 꺼진다.
+- 롤 Riot API 키는 `secrets/riot_api_key.txt`(git 제외), `/lol` 화면에서 넣는다.
+
 ## 0.44.0 — 건강·시스템 모니터·프로젝트를 저장소 안 플러그인으로 (2026-12-21)
 - 건강(습관·식단·영양제·체중·프로필), 시스템 모니터, 프로젝트 현황을 코어에서 빼서 `plugins/health`·`plugins/sysmon`·`plugins/projects`
   플러그인으로 옮김. 설정 없이 늘 읽힌다(`plugins.BUNDLED`). 화면 주소·DB·동작은 그대로.

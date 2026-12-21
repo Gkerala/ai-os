@@ -5,7 +5,7 @@
 
     {"plugins": ["my_aios"], "plugin_paths": ["C:/path/to/my-aios"]}
 
-저장소 안 `plugins/` 폴더의 플러그인(BUNDLED: 건강·시스템 모니터·프로젝트)은 폴더가 있으면 설정과 상관없이 켜진다.
+저장소 안 `plugins/` 폴더의 플러그인(BUNDLED: 건강·시스템 모니터·프로젝트·롤 휴면·복원)은 폴더가 있으면 설정과 상관없이 켜진다.
 빼려면 그 폴더를 지운다. 켜고 끄기·원격 보이기는 설정 화면에서 모듈마다 고른다.
 
 플러그인 모듈은 코어 모듈(`aios/modules/*`)과 같은 모양이고, 모두 선택이다:
@@ -47,7 +47,8 @@ class PluginError(RuntimeError):
 
 
 ROOT = Path(__file__).resolve().parent.parent
-BUNDLED = {"aios_health": "plugins/health", "aios_sysmon": "plugins/sysmon", "aios_projects": "plugins/projects"}
+BUNDLED = {"aios_health": "plugins/health", "aios_sysmon": "plugins/sysmon", "aios_projects": "plugins/projects",
+           "aios_restore": "plugins/restore", "aios_lol": "plugins/lol"}  # restore 먼저(로컬 파일), 롤(Riot API)은 뒤에
 
 
 def bundled() -> list[str]:
