@@ -37,6 +37,6 @@ def test_old_rows_disappear_on_web_start_refresh(tmp_path):
     with c:  # 예전 수집이 넣어 둔 사본 줄
         c.execute("INSERT INTO projects(path, stage, next_step, updated_at) VALUES (?, 's', 'n', 't')", (str(live),))
     c.close()
-    jobs.refresh_core(tmp_path / "t.db", tmp_path)  # 웹 시작 때·30분마다 도는 작업
+    jobs.run_all(tmp_path / "t.db", tmp_path)  # 웹 시작 때·30분마다 도는 작업 (플러그인 훅)
     c = db.connect(tmp_path / "t.db")
     assert [Path(r[0]).name for r in c.execute("SELECT path FROM projects")] == ["app"]

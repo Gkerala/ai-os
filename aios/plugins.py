@@ -5,6 +5,9 @@
 
     {"plugins": ["my_aios"], "plugin_paths": ["C:/path/to/my-aios"]}
 
+저장소 안 `plugins/` 폴더의 플러그인(BUNDLED: 건강·시스템 모니터·프로젝트·롤 휴면·복원)은 폴더가 있으면 설정과 상관없이 켜진다.
+빼려면 그 폴더를 지운다. 켜고 끄기·원격 보이기는 설정 화면에서 모듈마다 고른다.
+
 플러그인 모듈은 코어 모듈(`aios/modules/*`)과 같은 모양이고, 모두 선택이다:
 
 - ID: str                                   — 모듈 이름 (필수)
@@ -19,9 +22,11 @@
                                               (밖에서 동기화한 세부 항목이 있는 할 일)
 - NAV_GROUPS: {"progress": [경로 접두어]}    — 그 경로 화면을 왼쪽 메뉴 '진행' 묶음으로 표시 (예: {"progress": ["/restore"]})
 - ITEM_SOURCES: {source: (꼬리표, 설명)}      — 플러그인이 넣은 세부 항목(task_items.source)의 화면 꼬리표
+- nav_info(c, visible) -> dict              — base.html의 nav.* 값에 합칠 것 (메뉴 숫자 배지 등)
 - on_start(db_path, root)                   — 웹이 켜질 때 한 번 (뒤 스레드)
 - periodic(db_path, root)                   — 웹이 켜져 있는 동안 30분마다
 - refresh(db_path, root)                    — '지금 새로 고침'(/jobs/refresh) 때
+- collect(conn, settings)                   — 매일 브리핑(pipeline.run) 수집 단계에서 한 번
 
 화면 요청 중에는 느린 일(git·네트워크)을 하지 말고, 주기 작업에서 `jobs.put`으로 캐시에 넣은 뒤
 화면에서는 `jobs.get`으로 읽기만 하는 것을 권한다.
@@ -41,6 +46,23 @@ class PluginError(RuntimeError):
     pass
 
 
+ROOT = Path(__file__).resolve().parent.parent
+BUNDLED = {"aios_health": "plugins/health", "aios_sysmon": "plugins/sysmon", "aios_projects": "plugins/projects",
+           "aios_restore": "plugins/restore", "aios_lol": "plugins/lol"}  # restore 먼저(로컬 파일), 롤(Riot API)은 뒤에
+
+
+def bundled() -> list[str]:
+    """저장소에 같이 든 플러그인 중 폴더가 있는 것: import 경로에 더하고 패키지 이름 목록을 돌려준다."""
+    out = []
+    for name, rel in BUNDLED.items():
+        path = ROOT / rel
+        if (path / name).is_dir():
+            if str(path) not in sys.path:
+                sys.path.insert(0, str(path))
+            out.append(name)
+    return out
+
+
 def load(settings: dict, strict: bool = True) -> list[ModuleType]:
     """설정의 plugins를 불러와 모듈 목록을 돌려준다. 없는 패키지·잘못된 모양·불러오다 난 오류는 PluginError.
     strict=False(웹 앱)면 그 플러그인만 빼고 로그를 남긴다 — 플러그인 하나 때문에 화면 전체가 안 뜨지 않게."""
@@ -49,7 +71,8 @@ def load(settings: dict, strict: bool = True) -> list[ModuleType]:
         if path not in sys.path:
             sys.path.insert(0, path)
     out: list[ModuleType] = []
-    for name in settings.get("plugins") or []:
+    names = settings.get("plugins") or []
+    for name in [n for n in bundled() if n not in names] + list(names):
         try:
             out.extend(_load_one(name))
         except PluginError:

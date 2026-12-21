@@ -7,7 +7,8 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from aios import db, diet, habits, prefs
+from aios import db, prefs
+from aios_health import diet, habits
 from aios.web.app import create_app
 
 T = dt.date(2026, 12, 10)
@@ -463,7 +464,8 @@ def test_health_values_not_in_records_or_brief(tmp_path, conn):
     diet.add_weight(conn, T.isoformat(), 70.5, today=T)
     assert conn.execute("SELECT count(*) FROM records").fetchone()[0] == 0
     # 브리핑·물어보기·분류 코드가 식단 테이블을 읽지 않는다 (Claude로 가는 경로)
-    root = diet.FOODS_CSV.parents[1]
+    from aios import ROOT
+    root = ROOT / "aios"
     for f in [*(root / "brief").glob("*.py"), root / "ask.py", root / "pipeline.py", root / "vault.py"]:
         text = f.read_text(encoding="utf-8")
         for t in ("FROM meals", "FROM weights", "diet_profile", "import diet", "from . import diet"):
@@ -607,7 +609,7 @@ def test_ml_unit_add_copy_and_page(tmp_path):
 
 
 def test_weight_entry_checks_weight_habit(conn):
-    from aios import habits
+    from aios_health import habits
     hw = habits.add(conn, "체중 재기", "check")
     other = habits.add(conn, "영양제", "check")
     cnt = habits.add(conn, "몸무게 메모", "count", unit="회", target=2)  # 수치형은 건드리지 않는다

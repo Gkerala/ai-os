@@ -4,7 +4,8 @@ import datetime as dt
 import pytest
 from fastapi.testclient import TestClient
 
-from aios import db, diet, habits, nutrients, supplements
+from aios import db
+from aios_health import diet, habits, nutrients, supplements
 from aios.web.app import create_app
 
 T = dt.date.today()

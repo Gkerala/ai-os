@@ -317,7 +317,7 @@ def test_system_page_and_nav(tmp_path):
     c, s = sys_client(tmp_path)
     r = c.get("/system")
     assert r.status_code == 200
-    assert 'id="sys-page"' in r.text and "/static/sysmon.js" in r.text
+    assert 'id="sys-page"' in r.text and "/tools/system/sysmon.js" in r.text
     assert "프로세스별 네트워크" in r.text  # 측정 한계 안내
     assert 'href="/tools/system" class="on"' in r.text
     assert s.calls == 0  # 화면은 측정하지 않고, 브라우저가 /api/system 을 부른다
@@ -328,7 +328,7 @@ def test_overview_has_no_system_card(tmp_path):
     """PRD v2 F24: 시스템 모니터는 도구 — 개요 카드 없음, 메뉴 아래쪽 도구 묶음에만."""
     c, s = sys_client(tmp_path)
     r = c.get("/")
-    assert 'id="system"' not in r.text and 'id="sys-bars"' not in r.text and "/static/sysmon.js" not in r.text
+    assert 'id="system"' not in r.text and 'id="sys-bars"' not in r.text and "/tools/system/sysmon.js" not in r.text
     aside = r.text.split("<aside>")[1].split("</aside>")[0]
     assert aside.index('href="/tools/system"') > aside.index("도구")
     assert s.calls == 0
@@ -342,5 +342,5 @@ def test_api_system_guarded(tmp_path):
 
 def test_sysmon_js_served(tmp_path):
     c, _ = sys_client(tmp_path)
-    r = c.get("/static/sysmon.js")
+    r = c.get("/tools/system/sysmon.js")
     assert r.status_code == 200 and "/api/system" in r.text

@@ -337,7 +337,7 @@ def check_by_words(conn: sqlite3.Connection, words, day: str) -> list[int]:
 
 def from_task(conn: sqlite3.Connection, tid: int) -> int:
     """칸반 카드 → 같은 제목의 체크형 습관(매일). 카드는 완료로 옮긴다 (F23)."""
-    from . import tasks
+    from aios import tasks
     r = conn.execute("SELECT title, status FROM tasks WHERE id = ?", (tid,)).fetchone()
     if not r:
         raise LookupError("할 일 없음")

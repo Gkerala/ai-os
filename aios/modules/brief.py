@@ -1,8 +1,7 @@
-"""브리핑 모듈: 오늘 브리핑, 놓친 일, 프로젝트(복원) 상세 (F1~F6, F19)."""
+"""브리핑 모듈: 오늘 브리핑, 놓친 일 (F1~F6, F19). 프로젝트 상세(/projects)는 plugins/projects."""
 from __future__ import annotations
 
 import datetime as dt
-from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -224,17 +223,6 @@ def router(w: Web) -> APIRouter:
             except Exception as e:  # noqa: BLE001 — Google API 오류(남이 만든 일정 등)
                 return RedirectResponse(f"{back}&error={quote('일정을 고치지 못했어요: ' + type(e).__name__)}#calendar-all", status_code=303)
             return RedirectResponse(f"{back}&edited={quote(date)}#calendar-all", status_code=303)
-        finally:
-            c.close()
-
-    @r.get("/projects", response_class=HTMLResponse)
-    def projects_page(request: Request):
-        """프로젝트 현황 카드의 자세히 페이지 (F33): STATE.md에서 읽은 프로젝트 전부 + 플러그인 칸."""
-        from . import project_sections
-        c = w.conn()
-        try:
-            projects = [{"name": Path(r["path"]).name, **dict(r)} for r in c.execute("SELECT * FROM projects ORDER BY path")]
-            return w.render(request, "projects.html", c, projects=projects, sections=project_sections(c))
         finally:
             c.close()
 

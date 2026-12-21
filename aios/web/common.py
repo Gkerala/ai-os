@@ -15,7 +15,7 @@ from typing import Any, Callable
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
-from .. import __version__, db, habits, mdlite, prefs, supplements, tasks
+from .. import __version__, db, mdlite, prefs, tasks
 from ..brief import build, mailview, missed
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).with_name("templates")))
@@ -137,15 +137,20 @@ def nav_info(c: sqlite3.Connection, visible: Callable[[str], bool] = lambda _id:
         "habits_on": True,
         "diet_on": True,
         "settings_on": True,
-        "habits_left": habits.left_today(c) if visible("habits") else 0,
-        "supp_low": supplements.low_count(c) if visible("supplements") else 0,
+        "habits_left": 0,
+        "supp_low": 0,
         "sources": [{"name": "Gmail", "icon": "✉", "state": state, "note": note},
                     {"name": "Calendar", "icon": "▦", "state": state, "note": note}],
         "brief_at": b["generated_at"][5:16].replace("T", " ").replace("-", "/") if b else None,
         "show": {k: visible(k) for k in prefs.ITEMS},
         "plugins": _plugin_nav(visible),
         "groups": _nav_groups(),
-    }
+    } | _plugin_nav_info(c, visible)
+
+
+def _plugin_nav_info(c, visible) -> dict:
+    from ..modules import plugin_nav_info
+    return plugin_nav_info(c, visible)
 
 
 def _nav_groups() -> dict:
@@ -170,7 +175,7 @@ class Web:
     root: Path
     env: str
     runner: Callable
-    sampler: Any
+    sampler: Any  # 시스템 모니터 측정기 (None이면 플러그인이 만든다)
     opens_log: Path | None = None
     photo_runner: Callable | None = None  # 식단 사진 분석기 (테스트는 가짜)
     delivery_runner: Callable | None = None  # 배달음식 영양 검색기 (테스트는 가짜)

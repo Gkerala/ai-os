@@ -1,6 +1,6 @@
 """식단 (PRD v2 F26~F29 + 사용자 지시 2026-12-10): 오늘의 식단 계획·체크, 수동 입력, 사진 분석, 체중.
 
-- 영양표: `aios/nutrition/foods.csv`(공공 데이터 USDA FNDDS·식약처 음식 DB에서 정리한 값 + 일반 표준값 근사).
+- 영양표: `nutrition/foods.csv`(이 패키지 안)(공공 데이터 USDA FNDDS·식약처 음식 DB에서 정리한 값 + 일반 표준값 근사).
   외부 API는 부르지 않는다. 사용자가 직접 넣은 음식은 source='custom', source_id='user:*'.
 - 식사: eaten=0은 계획, 1은 먹음. 오늘 합계·목표 대비는 먹은 것만 센다.
 - 권장량: 저장하지 않고 프로필에서 매번 계산(Mifflin-St Jeor, 체지방률이 있으면 Katch-McArdle). kcal_override가 있으면 그 kcal을 쓴다.
@@ -25,7 +25,7 @@ import tempfile
 from pathlib import Path
 
 from . import habits
-from .proc import NO_WINDOW
+from aios.proc import NO_WINDOW
 
 FOODS_CSV = Path(__file__).parent / "nutrition" / "foods.csv"  # data/는 .gitignore라 다른 이름
 MINERALS_CSV = Path(__file__).parent / "nutrition" / "food_minerals.csv"  # 내장 음식 나트륨·칼륨 (100 g당 mg, 근사, v0.41.0)
@@ -839,7 +839,7 @@ def _photo_prompt(names: list[str]) -> str:
 
 def run_claude_image(image: bytes, media_type: str, text: str, timeout: int = 180) -> str:
     """claude -p에 사진(메모리)과 지시문만 보낸다. 사진은 파일로 쓰지 않는다. 도구 없음, 빈 임시 폴더에서 실행."""
-    from .claude import LEAN_FLAGS, claude_bin, log_usage
+    from aios.claude import LEAN_FLAGS, claude_bin, log_usage
     exe = claude_bin()
     if not exe:
         raise PhotoError("claude 실행 파일을 찾지 못했어요")
@@ -947,7 +947,7 @@ class LookupFailed(RuntimeError):
 
 def run_claude_search(name: str, timeout: int = 240, instruction: str = DELIVERY_INSTRUCTION, tag: str = "diet_delivery") -> str:
     """claude -p에 음식 이름만 보낸다. 웹 검색 도구만 허용, 빈 임시 폴더에서 실행, 세션 기록 남기지 않음."""
-    from .claude import LEAN_FLAGS, claude_bin
+    from aios.claude import LEAN_FLAGS, claude_bin
     exe = claude_bin()
     if not exe:
         raise LookupFailed("claude 실행 파일을 찾지 못했어요")
@@ -968,7 +968,7 @@ def run_claude_search(name: str, timeout: int = 240, instruction: str = DELIVERY
 def _cli_result(r: subprocess.CompletedProcess, tag: str) -> str:
     """claude -p --output-format json 결과 → 답 텍스트. CLI가 감싼 JSON({"type":"result","result":...}) 대신
     답 글자만 내보내는 때도 있어서(2026-12-15 확인), 그때는 출력 그대로를 답으로 쓴다(claude.run과 같은 방식)."""
-    from .claude import log_usage
+    from aios.claude import log_usage
     try:
         data = json.loads(r.stdout)
     except json.JSONDecodeError:

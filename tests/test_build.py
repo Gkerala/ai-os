@@ -96,12 +96,16 @@ def test_pipeline_full_run(conn, tmp_path):
         return json.dumps({"emails": [{"id": "personal:m1", "label": "reply_needed", "reason": "질문", "due": None},
                                       {"id": "personal:m2", "label": "newsletter", "reason": "광고", "due": None}]})
     log = tmp_path / "runs.jsonl"
+    proj = tmp_path / "proj" / "docs" / "dev-flow"
+    proj.mkdir(parents=True)
+    (proj / "STATE.md").write_text("- 현재 단계: 3 구현\n", encoding="utf-8")
     b = run(conn, _cfg(), {"projects_root": str(tmp_path)}, _gm, _cal, runner, NOW, log)
     assert b["status"]["accounts"] == {"personal": "ok", "youtube": "needs_login"}
     assert b["status"]["classify"] == "ok"
     assert [m["subject"] for m in b["reply_needed"]] == ["질문 있어요"]
     rec = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     assert rec["classify"]["classified"] == 2 and rec["reply_needed"] == 1
+    assert rec["projects"] == 1  # 플러그인 collect 훅으로 채워짐
 
 
 def test_pipeline_limit_gives_reduced_brief_then_reclassifies(conn, tmp_path):

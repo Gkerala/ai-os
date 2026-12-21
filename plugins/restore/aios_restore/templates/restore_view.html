@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ proj['title'] }} — 프로젝트 복원 — ai-os{% endblock %}
+{% block crumb %}일 › <a href="/progress">진행도</a> › <b>{{ proj['title'].split(' — ')[0] }}</b>{% endblock %}
+{% block head %}<style>
+  .rv-top { display:grid; grid-template-columns:auto minmax(0,1fr); gap:22px; align-items:center; margin-bottom:18px; }
+  @media (max-width:700px) { .rv-top { grid-template-columns:minmax(0,1fr); } }
+  .rv-sum p { margin:0 0 6px; }
+  .st { display:inline-block; min-width:52px; text-align:center; font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px; border:1px solid var(--line); white-space:nowrap; }
+  .st.done { color:var(--green); border-color:#1f4a2a; } .st.active { color:var(--accent); border-color:#5a3f1f; }
+  .st.held { color:var(--muted); } .st.waiting { color:var(--faint); }
+  .imps { width:100%; border-collapse:collapse; font-size:14px; }
+  .imps td { padding:7px 8px; border-top:1px solid var(--line); vertical-align:top; }
+  .imps td:first-child { white-space:nowrap; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .imps .why { color:var(--muted); font-size:12px; }
+  details.log { border:1px solid var(--line); border-radius:10px; background:var(--card2); margin-bottom:8px; }
+  details.log summary { cursor:pointer; padding:10px 14px; display:flex; gap:10px; align-items:baseline; list-style:none; }
+  details.log summary::-webkit-details-marker { display:none; }
+  details.log summary::before { content:"▸"; color:var(--muted); } details.log[open] summary::before { content:"▾"; }
+  details.log summary b { flex:1; min-width:0; }
+  .log-body { padding:0 16px 12px 30px; font-size:14px; line-height:1.6; overflow-wrap:anywhere; }
+  .log-body ul { margin:4px 0; padding-left:18px; list-style:disc; } .log-body li { margin:0 0 4px; padding:0; border:0; background:none; display:list-item; }
+  .log-body code { font-size:12px; background:var(--card); padding:1px 5px; border-radius:4px; }
+  .md-table { overflow-x:auto; margin:8px 0; }
+  .md-table table { border-collapse:collapse; font-size:13px; }
+  .md-table th, .md-table td { border:1px solid var(--line); padding:5px 8px; text-align:left; vertical-align:top; }
+</style>{% endblock %}
+{% block body %}
+<div class="head"><div><div class="eyebrow">PROJECT RESTORE</div><h1>{{ proj['title'] }}</h1></div></div>
+
+<section class="wide rv-top" id="rv-progress">
+  {% set g = proj.progress %}{% set R = 46 %}{% set L = 2 * 3.14159 * R %}
+  <div class="donut">
+    <svg width="132" height="132" viewBox="0 0 120 120" role="img" aria-label="개선 진행도 {{ g.pct }}%">
+      <circle cx="60" cy="60" r="{{ R }}" fill="none" stroke="var(--card2)" stroke-width="12"/>
+      <circle cx="60" cy="60" r="{{ R }}" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round"
+              stroke-dasharray="{{ '%.1f'|format(L * g.pct / 100) }} {{ '%.1f'|format(L) }}" transform="rotate(-90 60 60)"/>
+      <text x="60" y="67" text-anchor="middle" fill="var(--ink)" font-size="24" font-weight="700">{{ g.pct }}<tspan font-size="12">%</tspan></text>
+    </svg>
+    <div class="kv"><div><small>완료</small><b>{{ g.done }}</b></div><div><small>남음</small><b>{{ g.left }}</b></div></div>
+  </div>
+  <div class="rv-sum">
+    <p><span class="meta">단계</span> {{ proj.stage }}</p>
+    <p><span class="meta">개선</span> {{ g.total }}건 — 완료 {{ g.done }}{% if g.active %} · 진행 {{ g.active }}{% endif %}{% if g.held %} · 보류 {{ g.held }}{% endif %}{% if g.waiting %} · 대기 {{ g.waiting }}{% endif %}</p>
+    {% for i in proj.active_items %}<p>▶ <b>{{ i.id }}</b> {{ i['title'] }}</p>{% endfor %}
+    {% if proj.last_commit %}<p class="meta">최근 커밋 {{ proj.last_date }} · {{ proj.last_commit }}{% if proj.dirty %} · 커밋 안 한 변경 있음{% endif %}</p>{% endif %}
+  </div>
+</section>
+
+<section class="wide" id="rv-imps" style="margin-bottom:18px"><h2>개선 목록 <span class="big">{{ proj.improvements|length }}</span></h2>
+  <table class="imps"><tbody>
+  {% for i in proj.improvements %}<tr><td>{{ i.id }}</td><td>{{ i['title'] }}{% if i.status != {'done':'완료','active':'진행 중','held':'보류'}.get(i.kind) %}<div class="why">{{ i.status }}</div>{% endif %}</td>
+    <td style="text-align:right"><span class="st {{ i.kind }}">{{ {'done':'완료','active':'진행 중','held':'보류','waiting':'대기'}[i.kind] }}</span></td></tr>
+  {% else %}<tr><td colspan="3" class="meta">improvements.md가 없어요.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+
+<section class="wide" id="rv-log"><h2>한 일 기록 <span class="meta" style="letter-spacing:0;text-transform:none;font-weight:400">— CHANGELOG.md</span></h2>
+  {% for s in proj.changelog %}
+  <details class="log" {% if loop.index <= 2 %}open{% endif %}>
+    <summary><b>{{ s['title'] }}</b>{% if s.date %}<span class="meta">{{ s.date }}</span>{% endif %}</summary>
+    <div class="log-body">{{ s.body|md }}</div>
+  </details>
+  {% else %}<p class="meta">CHANGELOG.md가 없어요.</p>{% endfor %}
+</section>
+{% endblock %}

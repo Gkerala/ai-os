@@ -6,10 +6,11 @@ import datetime as dt
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import habits, nutrients, supplements
-from ..web.common import Web
+from . import habits, nutrients, supplements
+from aios.web.common import Web
 
 ID = "supplements"
+PREF = ("영양제", "모듈", True, True, True)  # 건강 데이터 — 원격 보임을 끌 수 있음
 
 
 def router(w: Web) -> APIRouter:

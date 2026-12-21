@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import ROOT, claude, db, jobs, prefs, sysmon, tasks
+from .. import ROOT, claude, db, jobs, prefs, tasks
 from ..config import load_settings
 from .. import modules as _modules
 from .common import (STATIC, TEMPLATES, Card, Web, allowed_client, allowed_host,  # noqa: F401 (테스트·스크립트가 씀)
@@ -61,7 +61,7 @@ def create_app(db_path=db.DB_PATH, runner=claude.run, guard: bool = True, opens_
     tasks.set_areas(settings.get("task_areas"))
     w = Web(db_path=db_path, root=Path(projects_root) if projects_root else Path(settings["projects_root"]),
             env=env or settings["env"], runner=runner,
-            sampler=sampler or sysmon.Sampler(),  # 테스트는 가짜(snapshot()만 있으면 됨)를 넣는다
+            sampler=sampler,  # 시스템 모니터 플러그인용. 테스트는 가짜(snapshot()만 있으면 됨)를 넣는다
             opens_log=opens_log, photo_runner=photo_runner, delivery_runner=delivery_runner, piece_runner=piece_runner,
             calendar_writer=calendar_writer, mail_collector=mail_collector)
 

@@ -4,7 +4,8 @@ import datetime as dt
 import pytest
 from fastapi.testclient import TestClient
 
-from aios import db, habits, prefs, supplements
+from aios import db, prefs
+from aios_health import habits, supplements
 from aios.web.app import create_app
 
 T = dt.date(2026, 12, 9)

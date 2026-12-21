@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from aios import config, tasks
+from aios import config, plugins, tasks
 from aios.web import app as web_app
+
+plugins.bundled()  # 저장소 안 플러그인(aios_health 등)을 테스트에서 import 할 수 있게
 
 
 @pytest.fixture(autouse=True)
@@ -19,3 +21,15 @@ def _no_local_settings(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(web_app, "load_settings", lambda path=None: real(path or missing))
     yield
     tasks.set_areas(None)  # 테스트가 바꾼 분야 목록을 기본값으로 되돌림
+
+
+@pytest.fixture(autouse=True)
+def _no_real_riot(monkeypatch, tmp_path):
+    """롤 휴면 플러그인: 진짜 Riot API를 부르지 않고, 키 파일은 임시 폴더에."""
+    from aios_lol import riot
+
+    def boom(url, key):
+        raise AssertionError(f"테스트에서 진짜 Riot API 호출: {url}")
+    monkeypatch.setattr(riot, "http_get", boom)
+    monkeypatch.setattr(riot, "key_path", lambda: tmp_path / "secrets" / "riot_api_key.txt")
+    yield

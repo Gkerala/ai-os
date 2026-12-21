@@ -85,7 +85,8 @@ def test_bad_plugin_settings(tmp_path):
         plugins.load({"plugins": ["no_such_aios_plugin"]})
     with pytest.raises(plugins.PluginError):
         plugins.load({"plugins": ["json"]})  # MODULES 없음
-    assert plugins.load({"plugins": ["no_such_aios_plugin"]}, strict=False) == []  # 웹 앱은 빼고 켠다
+    got = plugins.load({"plugins": ["no_such_aios_plugin"]}, strict=False)  # 웹 앱은 빼고 켠다
+    assert {m.__name__.split(".")[0] for m in got} <= set(plugins.BUNDLED)  # 저장소 안 플러그인만 남음
 
 
 def test_web_starts_without_broken_plugin(tmp_path):

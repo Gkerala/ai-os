@@ -2,6 +2,22 @@
 
 버전은 0.x(완성 전). 업데이트마다 `aios/__init__.py`의 `__version__`과 같은 번호로 적는다.
 
+## 0.45.0 — 복원 프로젝트·롤 전적을 저장소 안 플러그인으로 (2026-12-21)
+- 복원 프로젝트(`/restore`)와 롤 전적(`/lol`)을 개인 플러그인에서 코어 저장소의 `plugins/restore`·`plugins/lol`로 옮김.
+  설정 없이 늘 읽힌다(`plugins.BUNDLED`). 화면 주소·DB·동작은 그대로.
+- 복원 폴더는 개인 경로 대신 설정의 `projects_root` 아래 `restore/`를 읽는다. `projects_root`가 비어 있으면 복원 섹션은 꺼진다.
+- 롤 Riot API 키는 `secrets/riot_api_key.txt`(git 제외), `/lol` 화면에서 넣는다.
+
+## 0.44.0 — 건강·시스템 모니터·프로젝트를 저장소 안 플러그인으로 (2026-12-21)
+- 건강(습관·식단·영양제·체중·프로필), 시스템 모니터, 프로젝트 현황을 코어에서 빼서 `plugins/health`·`plugins/sysmon`·`plugins/projects`
+  플러그인으로 옮김. 설정 없이 늘 읽힌다(`plugins.BUNDLED`). 화면 주소·DB·동작은 그대로.
+- 플러그인 훅 `collect(conn, settings)`를 더함: 매일 브리핑 수집 단계에서 부른다(프로젝트 현황이 이것으로 돈다).
+  `jobs.refresh_core`·`run_projects`는 없어지고 프로젝트 새로 고침은 플러그인 `on_start`·`periodic`·`refresh`로 돈다.
+- 시스템 모니터 스크립트 주소가 `/static/sysmon.js`에서 `/tools/system/sysmon.js`로 바뀜. 설정 화면의 도구 모듈 ID는 `tools`(전 `sysmon`),
+  시스템 모니터는 `sysmon`. 설정 화면 항목 순서가 조금 바뀔 수 있다.
+- 예전 경로 `aios.sysmon`·`aios.collect.projects`는 새 위치를 가리키는 얇은 별칭으로 남김(바깥 플러그인 호환).
+- 테스트: 날짜가 지나면 깨지던 메일 테스트 2개(`test_imap`·`test_mail_detail`)를 고정 시각으로 고침.
+
 ## 0.43.3 — claude -p 호출을 가볍게 (2026-12-16)
 - 모든 `claude -p` 호출(메일 분류·요약·번역, 음식 사진, 음식 찾기)에 `--strict-mcp-config --setting-sources "" --no-session-persistence`를
   붙임(`claude.LEAN_FLAGS`). 사용자의 MCP 커넥터·플러그인·설정이 같이 실려 호출 한 번이 13만 토큰을 넘던 것이 3천~1만 토큰대로 줄었다.
