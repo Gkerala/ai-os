@@ -422,7 +422,7 @@ def test_diet_module_off_and_remote_hidden(tmp_path):
     remote = {"host": "phone.tail1234.ts.net"}
     assert c.get("/diet", headers=remote).status_code == 404
     assert c.post("/diet/weights", data={"kg": "70"}, headers=remote).status_code == 404
-    for path in ("/weight", "/profile", "/diet/profile", "/diet/log"):
+    for path in ("/weight", "/profile", "/diet/profile", "/diet/log", "/diet/week"):
         assert c.get(path, headers=remote).status_code == 404, path
     assert c.post("/profile", data={"height_cm": "170"}, headers=remote).status_code == 404
     assert c.post("/weight", data={"kg": "70"}, headers=remote).status_code == 404
@@ -650,3 +650,47 @@ def test_claude_run_skips_user_mcp_and_settings(monkeypatch):
     cmd = seen["cmd"]
     assert "--strict-mcp-config" in cmd and cmd[cmd.index("--setting-sources") + 1] == ""
     assert "--no-session-persistence" in cmd
+
+
+# ---------- 주간 분석 ----------
+def test_week_totals_average_and_navigation(conn):
+    """목요일(T)에 본 이번 주: 계획·기록 없는 날·오늘은 평균에 안 들어간다."""
+    rice = food(conn, "쌀밥")["id"]  # 130 kcal/100 g
+    for day, meal, g, eaten in (("2026-12-07", "lunch", 500, True), ("2026-12-07", "dinner", 500, True), ("2026-12-09", "lunch", 1000, True),
+                                ("2026-12-08", "lunch", 300, False), ("2026-12-10", "lunch", 100, True), ("2026-12-06", "lunch", 100, True)):
+        conn.execute("INSERT INTO meals(date, meal, food_id, name, grams, kcal, carb, protein, fat, sugar, eaten, via, created_at) "
+                     "VALUES (?,?,?,'쌀밥',?,?,10,5,1,0,?,'manual','x')", (day, meal, rice, g, g * 1.3, int(eaten)))
+    w = diet.week(conn, T, T)
+    assert (w["first"], w["last"], w["current"], w["next"], w["prev"]) == ("2026-12-07", "2026-12-13", True, None, "2026-11-30")
+    assert [x["kcal"] for x in w["days"]] == [1300, None, 1300, 130, None, None, None]
+    assert [x["wd"] for x in w["days"]] == list("월화수목금토일")
+    assert w["days"][0]["slots"] == 2 and w["days"][3]["today"] and w["days"][4]["future"]
+    assert w["avg"]["kcal"] == 1300 and w["avg"]["carb"] == 15 and w["avg_days"] == 2 and w["logged"] == 3
+    assert w["targets"] is None and w["goal_pct"] is None and w["days"][0]["diff"] is None
+    diet.save_profile(conn, {"kcal_override": "2000"})
+    w = diet.week(conn, T, T)
+    assert w["days"][0]["diff"] == -700 and w["days"][1]["diff"] is None
+    assert w["ticks"][0]["v"] == 0 and w["ticks"][-1]["pct"] == 100 and w["goal_pct"] <= 100
+    old = diet.week(conn, dt.date(2026, 12, 6), T)
+    assert (old["first"], old["next"], old["current"], old["avg_days"]) == ("2026-11-30", "2026-12-07", False, 1)
+
+
+def test_week_axis_covers_top():
+    for top in (1, 90, 400, 401, 2000, 2101, 9999, 45000):
+        end, ticks = diet._axis(top)
+        assert end >= top and ticks[0] == 0 and ticks[-1] == end and len(ticks) <= 6
+
+
+def test_week_page(tmp_path):
+    c = client(tmp_path)
+    today = dt.date.today()
+    assert "먹음으로 체크한 식사가 없어요" in c.get("/diet/week").text
+    c.post("/diet/meals", data={"date": today.isoformat(), "meal": "lunch", "food_name": "쌀밥", "amount": "1", "unit": "serving", "mode": "eaten"})
+    page = c.get("/diet/week").text
+    assert f'href="/diet?date={today.isoformat()}"' in page and "273" in page and 'class="goalln"' not in page
+    assert 'aria-label="다음 주"' not in page and "이번 주로" not in page
+    assert "273" in c.get("/diet/week?date=2100-01-01").text  # 앞날은 이번 주로
+    assert c.get("/diet/week?date=bad").status_code == 200
+    past = c.get(f"/diet/week?date={(today - dt.timedelta(days=7)).isoformat()}").text
+    assert 'aria-label="다음 주"' in past and "이번 주로" in past
+    assert 'href="/diet/week' in c.get("/diet").text and 'href="/diet/week"' in c.get("/diet/log").text

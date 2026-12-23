@@ -17,6 +17,7 @@ import base64
 import csv
 import datetime as dt
 import json
+import math
 import os
 import re
 import sqlite3
@@ -420,6 +421,49 @@ def history(conn: sqlite3.Connection, days: int = 30, today: dt.date | None = No
         out.append({"date": r[0], "totals": day_totals(conn, r[0]),
                     "names": {m: [x["name"] for x in v if x["eaten"]] for m, v in meals.items()}})
     return out
+
+
+WEEKDAY_KO = "월화수목금토일"
+
+
+def _axis(top: float) -> tuple[int, list[int]]:
+    """0부터 시작하는 세로축: 가장 큰 값을 덮는 깔끔한 끝값과 눈금."""
+    step = next((s for s in (100, 250, 500, 1000, 2500, 5000) if top <= s * 4), 10000)
+    n = max(1, math.ceil(top / step))
+    return step * n, [step * k for k in range(n + 1)]
+
+
+def week(conn: sqlite3.Connection, day: dt.date, today: dt.date | None = None) -> dict:
+    """day가 든 주(월~일)의 날짜별 먹은 합계, 지금 목표, 하루 평균. 계획은 안 센다.
+    평균은 기록이 있는 지난 날만으로 낸다: 기록 없는 날은 0이 아니라 모름이고, 오늘은 아직 끝나지 않았다."""
+    t = today or dt.date.today()
+    mon = day - dt.timedelta(days=day.weekday())
+    dates = [mon + dt.timedelta(days=k) for k in range(7)]
+    got = {r[0]: r for r in conn.execute(
+        "SELECT date, sum(kcal), sum(carb), sum(protein), sum(fat), sum(sugar), count(DISTINCT meal) FROM meals "
+        "WHERE eaten = 1 AND date BETWEEN ? AND ? GROUP BY date", (dates[0].isoformat(), dates[-1].isoformat()))}
+    tg = targets(get_profile(conn), current_weight(conn), t)
+    goal = tg["kcal"] if tg else None
+    days = []
+    for d in dates:
+        r = got.get(d.isoformat())
+        x = {"date": d.isoformat(), "label": f"{d.month}/{d.day}", "wd": WEEKDAY_KO[d.weekday()], "today": d == t, "future": d > t,
+             "logged": r is not None, "slots": r[6] if r else 0, "diff": None}
+        x.update({n: round(r[i + 1] or 0, 1) if r else None for i, n in enumerate(NUTRIENTS)})
+        if r and goal:
+            x["diff"] = round(x["kcal"]) - goal
+        days.append(x)
+    top, ticks = _axis(max([x["kcal"] or 0 for x in days] + [goal or 0, 1]))
+    for x in days:
+        x["pct"] = round(100 * (x["kcal"] or 0) / top, 1)
+    done = [x for x in days if x["logged"] and x["date"] < t.isoformat()]
+    avg = {n: round(sum(x[n] for x in done) / len(done), 1) for n in NUTRIENTS} if done else None
+    this_mon = t - dt.timedelta(days=t.weekday())
+    return {"days": days, "targets": tg, "avg": avg, "avg_days": len(done), "logged": sum(x["logged"] for x in days),
+            "ticks": [{"v": v, "pct": round(100 * v / top, 1)} for v in ticks], "goal_pct": round(100 * goal / top, 1) if goal else None,
+            "first": dates[0].isoformat(), "last": dates[-1].isoformat(), "current": mon == this_mon,
+            "prev": (mon - dt.timedelta(days=7)).isoformat(),
+            "next": (mon + dt.timedelta(days=7)).isoformat() if mon < this_mon else None}
 
 
 def logged_days(conn: sqlite3.Connection, since: dt.date, until: dt.date, min_slots: int = 2) -> int:

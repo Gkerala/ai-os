@@ -1,6 +1,6 @@
 """식단 모듈: 오늘의 식단(계획·체크), 수동 입력, 사진 분석(PC·폰), 체중·지난 기록 (사용자 지시 2026-12-10).
 
-경로: /diet(하루), /diet/log(지난 식사), /weight(체중 그래프), /profile(프로필·권장량), /diet/photo(사진 분석, PC는 고르기·끌어놓기, 폰은 카메라),
+경로: /diet(하루), /diet/log(지난 식사), /diet/week(주간 분석), /weight(체중 그래프), /profile(프로필·권장량), /diet/photo(사진 분석, PC는 고르기·끌어놓기, 폰은 카메라),
 /diet/delivery(음식 찾기 — 음식·음료 이름으로 Claude 검색 → 확인 → 개인 영양표에 저장).
 건강 데이터 규칙(CLAUDE.md 2절): 로그에 값을 쓰지 않고, 설정에서 원격 보임을 끄면 모든 경로가 404.
 """
@@ -380,6 +380,19 @@ def router(w: Web) -> APIRouter:
             prof = diet.get_profile(c)
             return w.render(request, "diet_log.html", c, hist=diet.history(c, 30), MEALS=diet.MEALS, MEAL_KO=diet.MEAL_KO,
                             tg=diet.targets(prof, diet.current_weight(c)))
+        finally:
+            c.close()
+
+    @r.get("/diet/week", response_class=HTMLResponse)
+    def week_page(request: Request, date: str | None = None):
+        c = open_conn(request)
+        try:
+            today = dt.date.today()
+            try:
+                d = min(diet.parse_date(date), today)  # 앞으로 올 주는 볼 것이 없다
+            except ValueError:
+                d = today
+            return w.render(request, "diet_week.html", c, wk=diet.week(c, d, today))
         finally:
             c.close()
 

@@ -10,7 +10,7 @@
     <a href="/diet?date={{ next }}" aria-label="다음날">›</a>
     {% if day != today %}<a class="today" href="/diet">오늘로</a>{% endif %}
   </nav>
-  <span class="meta dn-links"><a href="/diet/log">지난 식사</a></span>
+  <span class="meta dn-links"><a href="/diet/week?date={{ day }}">주간 분석</a> · <a href="/diet/log">지난 식사</a></span>
 </div>
 {% if error %}<div class="banner">{{ error }}</div>{% endif %}
 {% if note %}<div class="banner note">{{ note }}</div>{% endif %}
